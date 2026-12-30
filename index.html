@@ -1,0 +1,2461 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>IPSC Stage Builder - Tiro Dinamico</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+
+        :root {
+            --grid-minor: rgba(56, 189, 248, 0.14);
+            --grid-major: rgba(56, 189, 248, 0.34);
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            margin: 0;
+            overflow: hidden;
+            background-color: #0b1120;
+            color: #e2e8f0;
+            user-select: none;
+        }
+
+        #canvas-viewport {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            overflow: auto;
+            background-color: #0f172a;
+            background-image:
+                linear-gradient(to right, var(--grid-minor) 1px, transparent 1px),
+                linear-gradient(to bottom, var(--grid-minor) 1px, transparent 1px),
+                linear-gradient(to right, var(--grid-major) 1px, transparent 1px),
+                linear-gradient(to bottom, var(--grid-major) 1px, transparent 1px);
+            background-size: 20px 20px, 20px 20px, 100px 100px, 100px 100px;
+        }
+
+        #stage-surface {
+            position: relative;
+            width: 1800px;
+            height: 1200px;
+            transform-origin: 0 0;
+        }
+
+        .stage-obj {
+            position: absolute;
+            cursor: grab;
+            user-select: none;
+            touch-action: none;
+        }
+
+        .stage-obj:active {
+            cursor: grabbing;
+        }
+
+        .stage-obj.selected {
+            outline: 2px solid #38bdf8;
+            outline-offset: 3px;
+            border-radius: 6px;
+        }
+
+        .stage-obj.link-source {
+            outline: 2px dashed #f59e0b;
+            outline-offset: 4px;
+            border-radius: 6px;
+        }
+
+        .endpoint-handle {
+            position: absolute;
+            width: 14px;
+            height: 14px;
+            margin-left: -7px;
+            margin-top: -7px;
+            border-radius: 9999px;
+            background: #38bdf8;
+            border: 2px solid #0f172a;
+            box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.45);
+            cursor: crosshair;
+            z-index: 30;
+            touch-action: none;
+        }
+
+        .height-handle {
+            position: absolute;
+            width: 14px;
+            height: 14px;
+            margin-left: -7px;
+            margin-top: -7px;
+            border-radius: 4px;
+            background: #f59e0b;
+            border: 2px solid #0f172a;
+            cursor: ns-resize;
+            z-index: 30;
+            touch-action: none;
+        }
+
+        .palette-item {
+            transition: transform 0.12s ease, border-color 0.12s ease, background-color 0.12s ease;
+        }
+
+        .palette-item:hover {
+            transform: translateY(-1px);
+            border-color: #38bdf8;
+            background-color: rgba(30, 41, 59, 0.95);
+        }
+
+        #toast-box {
+            transition: opacity 0.2s ease, transform 0.2s ease;
+        }
+    </style>
+</head>
+<body class="flex flex-col h-screen w-screen overflow-hidden">
+
+    <!-- Header principale -->
+    <header class="h-14 bg-slate-900 border-b border-slate-800 px-3 flex items-center justify-between gap-2 shrink-0 z-40">
+        <div class="flex items-center gap-2.5 min-w-0">
+            <div class="w-8 h-8 rounded-lg bg-sky-500/20 border border-sky-400/40 flex items-center justify-center text-sky-400 font-bold text-sm shrink-0">
+                IPSC
+            </div>
+            <input id="stage-title" type="text" value="Stage 1 - Dynamic Course"
+                   class="bg-slate-800/80 border border-slate-700 focus:border-sky-400 rounded-md px-2.5 py-1 text-sm font-semibold text-slate-100 outline-none w-44 sm:w-56">
+            <span id="shot-counter" class="hidden md:inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                0 Colpi
+            </span>
+        </div>
+
+        <div class="flex items-center gap-1.5 flex-wrap justify-end">
+            <!-- Scala metrica: 1 quadrato grande (100px) = X metri -->
+            <div class="flex items-center gap-1 bg-slate-800 border border-slate-700 rounded-md px-2 py-1 text-xs">
+                <span class="text-slate-400 font-medium">1□ =</span>
+                <input id="scale-meters" type="number" min="0.5" max="20" step="0.5" value="2"
+                       class="w-12 bg-slate-900 border border-slate-600 rounded px-1 py-0.5 text-sky-300 font-semibold text-center outline-none">
+                <span class="text-slate-400">m</span>
+            </div>
+
+            <!-- Esempi rapidi -->
+            <div class="relative">
+                <button id="btn-examples" type="button" class="px-2.5 py-1.5 rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-medium text-slate-200">
+                    Esempi
+                </button>
+                <div id="examples-menu" class="hidden absolute right-0 mt-1 w-44 bg-slate-900 border border-slate-700 rounded-lg shadow-xl py-1 z-50">
+                    <button type="button" data-preset="short" class="w-full text-left px-3 py-1.5 text-xs hover:bg-slate-800 text-slate-200">Short (12 colpi)</button>
+                    <button type="button" data-preset="medium" class="w-full text-left px-3 py-1.5 text-xs hover:bg-slate-800 text-slate-200">Medium (24 colpi)</button>
+                    <button type="button" data-preset="long" class="w-full text-left px-3 py-1.5 text-xs hover:bg-slate-800 text-slate-200">Long (32 colpi)</button>
+                </div>
+            </div>
+
+            <button id="btn-undo" type="button" title="Annulla (Ctrl+Z)" class="px-2.5 py-1.5 rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-medium text-slate-200">
+                Annulla
+            </button>
+            <button id="btn-save-json" type="button" class="px-2.5 py-1.5 rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-medium text-slate-200">
+                Salva
+            </button>
+            <button id="btn-load-json" type="button" class="px-2.5 py-1.5 rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-medium text-slate-200">
+                Carica
+            </button>
+            <input id="json-file-input" type="file" accept="application/json" class="hidden">
+
+            <button id="btn-export-png" type="button" class="px-2.5 py-1.5 rounded-md bg-sky-600 hover:bg-sky-500 text-xs font-semibold text-white">
+                Esporta Stage (PNG)
+            </button>
+            <button id="btn-view-3d" type="button" class="px-2.5 py-1.5 rounded-md bg-amber-600 hover:bg-amber-500 text-xs font-semibold text-white">
+                Vista 3D
+            </button>
+            <button id="btn-clear" type="button" class="px-2.5 py-1.5 rounded-md bg-rose-900/60 hover:bg-rose-800 border border-rose-700/60 text-xs font-medium text-rose-200">
+                Svuota
+            </button>
+        </div>
+    </header>
+
+    <!-- Corpo principale -->
+    <div class="flex flex-1 min-h-0 overflow-hidden">
+        <!-- Sidebar sinistra -->
+        <aside id="sidebar" class="w-72 bg-slate-900/95 border-r border-slate-800 flex flex-col shrink-0 overflow-y-auto p-3 gap-4">
+            <div class="flex items-center justify-between">
+                <span class="text-xs font-bold uppercase tracking-wider text-slate-400">Elementi Stage</span>
+                <label class="flex items-center gap-1.5 text-xs text-slate-300 cursor-pointer">
+                    <input id="snap-toggle" type="checkbox" checked class="accent-sky-400">
+                    Snap
+                </label>
+            </div>
+            <div id="palette-container" class="flex flex-col gap-4"></div>
+
+            <div class="border-t border-slate-800 pt-3">
+                <button id="btn-custom-upload" type="button" class="w-full py-2 px-3 rounded-lg bg-slate-800 hover:bg-slate-700 border border-dashed border-slate-600 text-xs font-medium text-slate-200">
+                    + Carica Immagine Personalizzata
+                </button>
+                <input id="custom-image-input" type="file" accept="image/*" class="hidden">
+            </div>
+        </aside>
+
+        <!-- Area di disegno -->
+        <main class="relative flex-1 min-w-0 flex flex-col">
+            <!-- Barra contestuale selezione -->
+            <div id="selection-toolbar" class="hidden absolute top-3 left-1/2 -translate-x-1/2 z-30 bg-slate-900/95 border border-sky-500/40 rounded-xl px-3 py-1.5 shadow-2xl flex items-center gap-2 text-xs">
+                <span id="sel-name" class="font-semibold text-sky-300 pr-1">Oggetto</span>
+                <button id="sel-rotate-left" type="button" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200">-15°</button>
+                <button id="sel-rotate-right" type="button" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200">+15°</button>
+                <button id="sel-link-bobber" type="button" class="px-2.5 py-1 rounded bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-amber-300 font-medium">
+                    Link
+                </button>
+                <button id="sel-delete" type="button" class="px-2.5 py-1 rounded bg-rose-600 hover:bg-rose-500 text-white font-medium">
+                    Elimina
+                </button>
+            </div>
+
+            <div id="canvas-viewport">
+                <div id="stage-surface">
+                    <!-- SVG overlay per link dinamici attivatore -> bobber -->
+                    <svg id="links-svg" class="absolute inset-0 w-full h-full pointer-events-none z-10" viewBox="0 0 1800 1200">
+                        <defs>
+                            <marker id="arrow-link" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto">
+                                <polygon points="0 0, 9 3, 0 6" fill="#38bdf8" />
+                            </marker>
+                        </defs>
+                    </svg>
+                    <div id="objects-layer" class="relative w-full h-full z-20"></div>
+                </div>
+            </div>
+
+            <!-- Legenda scala in basso a sinistra -->
+            <div class="pointer-events-none absolute bottom-3 left-3 z-30 bg-slate-900/90 border border-slate-700/80 rounded-lg px-3 py-2 text-xs shadow-lg">
+                <div class="flex items-center gap-2 mb-1">
+                    <div id="scale-bar-visual" class="w-[100px] h-2 bg-sky-400/80 rounded-sm border border-sky-200/70"></div>
+                    <span id="scale-legend-text" class="font-semibold text-slate-100">1□ = 2.0 m</span>
+                </div>
+                <div class="text-[11px] text-slate-400">Trascina estremi • Shift: snap 15° • Doppio click: ruota 45°</div>
+            </div>
+
+            <!-- Controlli zoom in basso a destra -->
+            <div class="absolute bottom-3 right-3 z-30 flex items-center gap-1 bg-slate-900/90 border border-slate-700 rounded-lg p-1 shadow-lg">
+                <button id="zoom-out" type="button" class="w-7 h-7 rounded hover:bg-slate-800 text-slate-200 font-bold">-</button>
+                <span id="zoom-label" class="px-2 text-xs font-semibold text-slate-200">100%</span>
+                <button id="zoom-in" type="button" class="w-7 h-7 rounded hover:bg-slate-800 text-slate-200 font-bold">+</button>
+                <button id="zoom-reset" type="button" class="px-2 h-7 rounded hover:bg-slate-800 text-xs text-slate-300">Fit</button>
+            </div>
+
+            <!-- Pannello Risultati Prove sovrapposto in alto a destra sulla griglia -->
+            <aside id="scores-sidebar" class="absolute top-3 right-3 z-30 w-[290px] min-w-[260px] max-w-[90vw] max-h-[calc(100%-64px)] bg-slate-900/90 backdrop-blur-sm border border-slate-700/90 rounded-xl shadow-2xl flex flex-col overflow-hidden">
+                <!-- Maniglia laterale per allargare/stringere la colonna -->
+                <div id="scores-resize-handle" title="Trascina per ridimensionare" class="absolute left-0 top-0 bottom-0 w-2 cursor-ew-resize hover:bg-sky-400/50 transition-colors z-40"></div>
+                <div class="px-2.5 py-2 border-b border-slate-800 flex items-center justify-between gap-2 pl-3">
+                    <div>
+                        <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-200">Risultati Prove</h2>
+                        <p class="text-[9px] text-slate-400">HF = (A·5+C·3+D-NS·10-M·10) / T</p>
+                    </div>
+                    <button id="btn-add-score" type="button" class="px-2 py-0.5 rounded-md bg-sky-600 hover:bg-sky-500 text-[11px] font-semibold text-white shrink-0">
+                        + Prova
+                    </button>
+                </div>
+
+                <div class="grid grid-cols-[repeat(6,1fr)_1.3fr_auto] gap-1 px-2 py-1 pl-3 text-[10px] font-bold text-slate-400 bg-slate-950/60 border-b border-slate-800 text-center">
+                    <span>A</span>
+                    <span>C</span>
+                    <span>D</span>
+                    <span class="text-rose-400">NS</span>
+                    <span class="text-rose-400">M</span>
+                    <span class="text-amber-300">T</span>
+                    <span class="text-sky-300">HF</span>
+                    <span class="w-4"></span>
+                </div>
+
+                <div id="scores-list" class="flex-1 overflow-y-auto p-1.5 pl-2.5 flex flex-col gap-1"></div>
+            </aside>
+        </main>
+    </div>
+
+    <!-- Modal Vista 3D -->
+    <div id="modal-3d" class="hidden fixed inset-0 z-50 bg-slate-950/90 flex flex-col">
+        <div class="h-12 bg-slate-900 border-b border-slate-800 px-4 flex items-center justify-between">
+            <div class="flex items-center gap-3">
+                <span class="text-sm font-bold text-amber-400">Vista 3D Stage</span>
+                <span id="hint-3d" class="text-xs text-slate-400">Trascina per ruotare • Rotella per zoom</span>
+            </div>
+            <div class="flex items-center gap-2">
+                <button id="btn-toggle-pov" type="button" class="px-3 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white">
+                    Modalità POV
+                </button>
+                <button id="btn-export-3d-png" type="button" class="px-3 py-1 rounded bg-sky-600 hover:bg-sky-500 text-xs font-semibold text-white">
+                    Scarica PNG 3D
+                </button>
+                <button id="btn-close-3d" type="button" class="px-3 py-1 rounded bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200">
+                    Chiudi
+                </button>
+            </div>
+        </div>
+        <div id="container-3d" class="flex-1 relative cursor-grab active:cursor-grabbing"></div>
+    </div>
+
+    <!-- Toast notifiche -->
+    <div id="toast-box" class="pointer-events-none fixed bottom-14 left-1/2 -translate-x-1/2 z-50 opacity-0 translate-y-2 bg-slate-900 border border-sky-400/50 text-slate-100 text-xs font-medium px-4 py-2 rounded-full shadow-xl"></div>
+
+    <script>
+        (function () {
+            'use strict';
+
+            const MAJOR_GRID_PX = 100;
+            const MINOR_GRID_PX = 20;
+            const STAGE_W = 1800;
+            const STAGE_H = 1200;
+
+            const CATEGORIES = [
+                {
+                    title: '1. Bersagli IPSC',
+                    items: [
+                        {
+                            id: 'ipsc-classic',
+                            name: 'IPSC Classic',
+                            shots: 2,
+                            w: 56, h: 78,
+                            svg: `<svg viewBox="0 0 64 88" class="w-full h-full">
+                                <polygon points="22,3 42,3 61,32 61,56 42,85 22,85 3,56 3,32" fill="#c5a476" stroke="#5c3a1e" stroke-width="2.4" stroke-linejoin="round"/>
+                                <polygon points="26,11 38,11 49,33 49,55 38,76 26,76 15,55 15,33" fill="none" stroke="#855830" stroke-width="1.2" stroke-linejoin="round"/>
+                                <polygon points="29,21 35,21 40,36 40,52 35,64 29,64 24,52 24,36" fill="none" stroke="#855830" stroke-width="1.2" stroke-linejoin="round"/>
+                                <text x="32" y="47" font-size="10" font-weight="bold" text-anchor="middle" fill="#5c3a1e">A</text>
+                                <text x="19" y="47" font-size="7.5" font-weight="bold" text-anchor="middle" fill="#704724">C</text>
+                                <text x="45" y="47" font-size="7.5" font-weight="bold" text-anchor="middle" fill="#704724">C</text>
+                            </svg>`
+                        },
+                        {
+                            id: 'ipsc-half',
+                            name: 'Mezza Carta',
+                            shots: 2,
+                            w: 56, h: 56,
+                            svg: `<svg viewBox="0 0 64 64" class="w-full h-full">
+                                <polygon points="22,3 42,3 61,24 61,40 42,61 22,61 3,40 3,24" fill="#c5a476" stroke="#5c3a1e" stroke-width="2.4" stroke-linejoin="round"/>
+                                <polygon points="27,12 37,12 47,27 47,37 37,52 27,52 17,37 17,27" fill="none" stroke="#855830" stroke-width="1.2" stroke-linejoin="round"/>
+                                <text x="32" y="36" font-size="11" font-weight="bold" text-anchor="middle" fill="#5c3a1e">A</text>
+                            </svg>`
+                        },
+                        {
+                            id: 'ipsc-mini',
+                            name: 'Mini IPSC',
+                            shots: 2,
+                            w: 44, h: 62,
+                            svg: `<svg viewBox="0 0 64 88" class="w-full h-full">
+                                <polygon points="22,3 42,3 61,32 61,56 42,85 22,85 3,56 3,32" fill="#c5a476" stroke="#5c3a1e" stroke-width="2.4" stroke-linejoin="round"/>
+                                <polygon points="26,11 38,11 49,33 49,55 38,76 26,76 15,55 15,33" fill="none" stroke="#855830" stroke-width="1.2" stroke-linejoin="round"/>
+                                <text x="32" y="48" font-size="11" font-weight="bold" text-anchor="middle" fill="#5c3a1e">M</text>
+                            </svg>`
+                        },
+                        {
+                            id: 'ipsc-noshoot',
+                            name: 'No-Shoot',
+                            shots: 0,
+                            w: 56, h: 78,
+                            svg: `<svg viewBox="0 0 64 88" class="w-full h-full">
+                                <polygon points="22,3 42,3 61,32 61,56 42,85 22,85 3,56 3,32" fill="#f8fafc" stroke="#dc2626" stroke-width="2.6" stroke-linejoin="round"/>
+                                <polygon points="26,11 38,11 49,33 49,55 38,76 26,76 15,55 15,33" fill="none" stroke="#fca5a5" stroke-width="1.1"/>
+                                <line x1="16" y1="24" x2="48" y2="64" stroke="#dc2626" stroke-width="4.2" stroke-linecap="round"/>
+                                <line x1="48" y1="24" x2="16" y2="64" stroke="#dc2626" stroke-width="4.2" stroke-linecap="round"/>
+                            </svg>`
+                        },
+                        {
+                            id: 'ipsc-hardcover',
+                            name: 'Hard Cover',
+                            shots: 0,
+                            w: 58, h: 78,
+                            svg: `<svg viewBox="0 0 64 88" class="w-full h-full">
+                                <polygon points="22,3 42,3 61,32 61,56 42,85 22,85 3,56 3,32" fill="#c5a476" stroke="#5c3a1e" stroke-width="2.4" stroke-linejoin="round"/>
+                                <polygon points="3,45 61,45 61,56 42,85 22,85 3,56" fill="#1e293b" stroke="#0f172a" stroke-width="1.4" stroke-linejoin="round"/>
+                                <text x="32" y="65" font-size="8.5" font-weight="bold" text-anchor="middle" fill="#cbd5e1">HARD</text>
+                            </svg>`
+                        },
+                        {
+                            id: 'ipsc-hostage',
+                            name: 'Carta Ostaggiata',
+                            shots: 2,
+                            w: 64, h: 82,
+                            svg: `<svg viewBox="0 0 70 90" class="w-full h-full">
+                                <polygon points="27,10 47,10 66,39 66,62 47,88 27,88 8,62 8,39" fill="#c5a476" stroke="#5c3a1e" stroke-width="2.3" stroke-linejoin="round"/>
+                                <polygon points="31,18 43,18 54,40 54,61 43,79 31,79 20,61 20,40" fill="none" stroke="#855830" stroke-width="1.1"/>
+                                <text x="37" y="54" font-size="10" font-weight="bold" text-anchor="middle" fill="#5c3a1e">A</text>
+                                <polygon points="18,2 34,2 49,24 49,42 34,63 18,63 3,42 3,24" fill="#f8fafc" stroke="#dc2626" stroke-width="2.3" stroke-linejoin="round"/>
+                                <line x1="14" y1="20" x2="38" y2="45" stroke="#dc2626" stroke-width="3.2" stroke-linecap="round"/>
+                                <line x1="38" y1="20" x2="14" y2="45" stroke="#dc2626" stroke-width="3.2" stroke-linecap="round"/>
+                            </svg>`
+                        },
+                        {
+                            id: 'ipsc-double',
+                            name: 'Doppia Carta',
+                            shots: 4,
+                            w: 102, h: 80,
+                            svg: `<svg viewBox="0 0 112 88" class="w-full h-full">
+                                <g transform="translate(2,2) scale(0.84)">
+                                    <polygon points="22,3 42,3 61,32 61,56 42,85 22,85 3,56 3,32" fill="#c5a476" stroke="#5c3a1e" stroke-width="2.6" stroke-linejoin="round"/>
+                                    <polygon points="26,11 38,11 49,33 49,55 38,76 26,76 15,55 15,33" fill="none" stroke="#855830" stroke-width="1.3"/>
+                                    <text x="32" y="48" font-size="11" font-weight="bold" text-anchor="middle" fill="#5c3a1e">A</text>
+                                </g>
+                                <g transform="translate(56,12) scale(0.84)">
+                                    <polygon points="22,3 42,3 61,32 61,56 42,85 22,85 3,56 3,32" fill="#c5a476" stroke="#5c3a1e" stroke-width="2.6" stroke-linejoin="round"/>
+                                    <polygon points="26,11 38,11 49,33 49,55 38,76 26,76 15,55 15,33" fill="none" stroke="#855830" stroke-width="1.3"/>
+                                    <text x="32" y="48" font-size="11" font-weight="bold" text-anchor="middle" fill="#5c3a1e">A</text>
+                                </g>
+                            </svg>`
+                        },
+                        {
+                            id: 'ipsc-double-hostage',
+                            name: 'Doppia Carta Ostaggiata',
+                            shots: 4,
+                            w: 108, h: 84,
+                            svg: `<svg viewBox="0 0 116 90" class="w-full h-full">
+                                <g transform="translate(2,10) scale(0.78)">
+                                    <polygon points="22,3 42,3 61,32 61,56 42,85 22,85 3,56 3,32" fill="#c5a476" stroke="#5c3a1e" stroke-width="2.7" stroke-linejoin="round"/>
+                                    <text x="32" y="48" font-size="11" font-weight="bold" text-anchor="middle" fill="#5c3a1e">A</text>
+                                </g>
+                                <g transform="translate(60,16) scale(0.78)">
+                                    <polygon points="22,3 42,3 61,32 61,56 42,85 22,85 3,56 3,32" fill="#c5a476" stroke="#5c3a1e" stroke-width="2.7" stroke-linejoin="round"/>
+                                    <text x="32" y="48" font-size="11" font-weight="bold" text-anchor="middle" fill="#5c3a1e">A</text>
+                                </g>
+                                <g transform="translate(32,2) scale(0.72)">
+                                    <polygon points="22,3 42,3 61,32 61,56 42,85 22,85 3,56 3,32" fill="#f8fafc" stroke="#dc2626" stroke-width="3.4" stroke-linejoin="round"/>
+                                    <line x1="16" y1="24" x2="48" y2="64" stroke="#dc2626" stroke-width="4.4" stroke-linecap="round"/>
+                                    <line x1="48" y1="24" x2="16" y2="64" stroke="#dc2626" stroke-width="4.4" stroke-linecap="round"/>
+                                </g>
+                            </svg>`
+                        }
+                    ]
+                },
+                {
+                    title: '2. Metalli & Mobili',
+                    items: [
+                        {
+                            id: 'pepper-popper',
+                            name: 'Pepper Popper',
+                            shots: 1,
+                            w: 42, h: 66,
+                            svg: `<svg viewBox="0 0 44 68" class="w-full h-full">
+                                <circle cx="22" cy="18" r="13" fill="#38bdf8" stroke="#0369a1" stroke-width="2.5"/>
+                                <polygon points="14,27 30,27 26,60 18,60" fill="#38bdf8" stroke="#0369a1" stroke-width="2.2"/>
+                                <rect x="10" y="59" width="24" height="6" rx="2" fill="#1e293b"/>
+                            </svg>`
+                        },
+                        {
+                            id: 'mini-popper',
+                            name: 'Mini Popper',
+                            shots: 1,
+                            w: 36, h: 52,
+                            svg: `<svg viewBox="0 0 44 60" class="w-full h-full">
+                                <circle cx="22" cy="16" r="11" fill="#38bdf8" stroke="#0369a1" stroke-width="2.5"/>
+                                <polygon points="15,24 29,24 26,52 18,52" fill="#38bdf8" stroke="#0369a1" stroke-width="2.2"/>
+                            </svg>`
+                        },
+                        {
+                            id: 'plate',
+                            name: 'Plate 20x20',
+                            shots: 1,
+                            w: 38, h: 38,
+                            svg: `<svg viewBox="0 0 40 40" class="w-full h-full">
+                                <rect x="5" y="5" width="30" height="30" rx="4" fill="#38bdf8" stroke="#0369a1" stroke-width="2.5"/>
+                            </svg>`
+                        },
+                        {
+                            id: 'mickey-mouse',
+                            name: 'Mickey Mouse (2 Plate)',
+                            shots: 2,
+                            w: 66, h: 48,
+                            svg: `<svg viewBox="0 0 70 50" class="w-full h-full">
+                                <circle cx="20" cy="18" r="13" fill="#38bdf8" stroke="#0369a1" stroke-width="2.5"/>
+                                <circle cx="50" cy="18" r="13" fill="#38bdf8" stroke="#0369a1" stroke-width="2.5"/>
+                                <line x1="20" y1="31" x2="20" y2="44" stroke="#334155" stroke-width="4"/>
+                                <line x1="50" y1="31" x2="50" y2="44" stroke="#334155" stroke-width="4"/>
+                                <line x1="12" y1="45" x2="58" y2="45" stroke="#1e293b" stroke-width="4" stroke-linecap="round"/>
+                            </svg>`
+                        },
+                        {
+                            id: 'bobber',
+                            name: 'Bobber / Swinger',
+                            shots: 2,
+                            w: 58, h: 78,
+                            svg: `<svg viewBox="0 0 64 88" class="w-full h-full">
+                                <line x1="32" y1="64" x2="32" y2="86" stroke="#f59e0b" stroke-width="3.5"/>
+                                <polygon points="22,3 42,3 61,32 61,54 42,74 22,74 3,54 3,32" fill="#c5a476" stroke="#5c3a1e" stroke-width="2.4" stroke-linejoin="round"/>
+                                <polygon points="26,11 38,11 49,33 49,49 38,65 26,65 15,49 15,33" fill="none" stroke="#855830" stroke-width="1.2"/>
+                                <text x="32" y="42" font-size="11" font-weight="bold" text-anchor="middle" fill="#5c3a1e">A</text>
+                            </svg>`
+                        }
+                    ]
+                },
+                {
+                    title: '3. Barricate & Strutture',
+                    items: [
+                        { id: 'barricade', name: 'Barricata', shots: 0, w: 180, h: 24, linear: true, color: '#cbd5e1', stroke: '#475569' },
+                        { id: 'barricade-window', name: 'Barricata con Finestra', shots: 0, w: 200, h: 24, linear: true, color: '#d6b485', stroke: '#3f2612' },
+                        { id: 'fault-line', name: 'Fault Line', shots: 0, w: 200, h: 12, linear: true, color: '#ef4444', stroke: '#991b1b' },
+                        { id: 'low-wall', name: 'Muro Basso', shots: 0, w: 160, h: 20, linear: true, color: '#94a3b8', stroke: '#334155' },
+                        {
+                            id: 'table-gun',
+                            name: 'Tavolo + Pistola',
+                            shots: 0,
+                            w: 140, h: 64,
+                            linear: true,
+                            resizableHeight: true,
+                            tableProp: 'gun',
+                            color: '#b45309',
+                            stroke: '#451a03',
+                            svg: `<svg viewBox="0 0 140 64" class="w-full h-full">
+                                <rect x="4" y="4" width="132" height="56" rx="5" fill="#b45309" stroke="#451a03" stroke-width="3"/>
+                                <rect x="10" y="10" width="120" height="44" rx="3" fill="#d97706" opacity="0.55"/>
+                                <rect x="42" y="25" width="44" height="10" rx="2" fill="#1e293b" stroke="#0f172a" stroke-width="1.5"/>
+                                <rect x="46" y="34" width="11" height="15" rx="1.5" transform="rotate(-12 51 34)" fill="#334155" stroke="#0f172a" stroke-width="1.4"/>
+                                <circle cx="86" cy="30" r="3" fill="#475569"/>
+                            </svg>`
+                        },
+                        {
+                            id: 'table-mags',
+                            name: 'Tavolo + Caricatori',
+                            shots: 0,
+                            w: 140, h: 64,
+                            linear: true,
+                            resizableHeight: true,
+                            tableProp: 'mags',
+                            color: '#b45309',
+                            stroke: '#451a03',
+                            svg: `<svg viewBox="0 0 140 64" class="w-full h-full">
+                                <rect x="4" y="4" width="132" height="56" rx="5" fill="#b45309" stroke="#451a03" stroke-width="3"/>
+                                <rect x="10" y="10" width="120" height="44" rx="3" fill="#d97706" opacity="0.55"/>
+                                <rect x="26" y="20" width="14" height="24" rx="2" fill="#334155" stroke="#0f172a" stroke-width="1.5"/>
+                                <rect x="54" y="20" width="14" height="24" rx="2" fill="#334155" stroke="#0f172a" stroke-width="1.5"/>
+                                <rect x="82" y="20" width="14" height="24" rx="2" fill="#334155" stroke="#0f172a" stroke-width="1.5"/>
+                                <rect x="104" y="23" width="12" height="18" rx="1.5" fill="#64748b" stroke="#0f172a" stroke-width="1.2"/>
+                            </svg>`
+                        },
+                        {
+                            id: 'barrel-blue',
+                            name: 'Bidone Azzurro',
+                            shots: 0,
+                            w: 46, h: 46,
+                            svg: `<svg viewBox="0 0 52 52" class="w-full h-full">
+                                <defs>
+                                    <radialGradient id="barrelGrad" cx="35%" cy="30%" r="70%">
+                                        <stop offset="0%" stop-color="#7dd3fc"/>
+                                        <stop offset="45%" stop-color="#0284c7"/>
+                                        <stop offset="100%" stop-color="#0c4a6e"/>
+                                    </radialGradient>
+                                </defs>
+                                <circle cx="26" cy="26" r="22" fill="url(#barrelGrad)" stroke="#082f49" stroke-width="2.5"/>
+                                <circle cx="26" cy="26" r="18" fill="none" stroke="rgba(224,242,254,0.35)" stroke-width="1.5"/>
+                                <circle cx="20" cy="21" r="3.2" fill="#0f172a" stroke="#38bdf8" stroke-width="1"/>
+                                <circle cx="33" cy="29" r="2.4" fill="#0f172a" stroke="#38bdf8" stroke-width="1"/>
+                                <path d="M11 13 Q26 6 41 13" fill="none" stroke="rgba(255,255,255,0.28)" stroke-width="2" stroke-linecap="round"/>
+                            </svg>`
+                        },
+                        {
+                            id: 'start-box',
+                            name: 'Box Partenza',
+                            shots: 0,
+                            w: 110, h: 110,
+                            svg: `<svg viewBox="0 0 110 110" class="w-full h-full">
+                                <rect x="4" y="4" width="102" height="102" fill="rgba(34,197,94,0.12)" stroke="#22c55e" stroke-width="3.5" stroke-dasharray="8 5"/>
+                                <text x="55" y="60" font-size="12" font-weight="bold" text-anchor="middle" fill="#4ade80">START</text>
+                            </svg>`
+                        },
+                        { id: 'link-cable', name: 'Link / Cavo', shots: 0, w: 160, h: 10, linear: true, color: '#38bdf8', stroke: '#0284c7' },
+                        { id: 'ruler-line', name: 'Righello (m)', shots: 0, w: 200, h: 14, linear: true, isRuler: true, color: '#f59e0b', stroke: '#b45309' }
+                    ]
+                }
+            ];
+
+            const ITEM_MAP = {};
+            CATEGORIES.forEach(cat => cat.items.forEach(it => { ITEM_MAP[it.id] = it; }));
+
+            const state = {
+                objects: [],
+                links: [],
+                selectedUid: null,
+                linkSourceUid: null,
+                scaleMetersPerMajor: 2,
+                zoom: 0.75,
+                snap: true,
+                history: []
+            };
+
+            const viewport = document.getElementById('canvas-viewport');
+            const surface = document.getElementById('stage-surface');
+            const objectsLayer = document.getElementById('objects-layer');
+            const linksSvg = document.getElementById('links-svg');
+            const paletteContainer = document.getElementById('palette-container');
+            const selectionToolbar = document.getElementById('selection-toolbar');
+            const shotCounter = document.getElementById('shot-counter');
+            const scaleInput = document.getElementById('scale-meters');
+            const scaleLegendText = document.getElementById('scale-legend-text');
+            const zoomLabel = document.getElementById('zoom-label');
+            const toastBox = document.getElementById('toast-box');
+
+            let dragSession = null;
+
+            function showToast(msg) {
+                toastBox.textContent = msg;
+                toastBox.classList.remove('opacity-0', 'translate-y-2');
+                toastBox.classList.add('opacity-100', 'translate-y-0');
+                clearTimeout(showToast._timer);
+                showToast._timer = setTimeout(() => {
+                    toastBox.classList.remove('opacity-100', 'translate-y-0');
+                    toastBox.classList.add('opacity-0', 'translate-y-2');
+                }, 2200);
+            }
+
+            function pushHistory() {
+                state.history.push(JSON.stringify({ objects: state.objects, links: state.links }));
+                if (state.history.length > 40) state.history.shift();
+            }
+
+            function undo() {
+                if (!state.history.length) return;
+                const prev = JSON.parse(state.history.pop());
+                state.objects = prev.objects || [];
+                state.links = prev.links || [];
+                state.selectedUid = null;
+                state.linkSourceUid = null;
+                renderAll();
+                showToast('Azione annullata');
+            }
+
+            function snapVal(v) {
+                return state.snap ? Math.round(v / MINOR_GRID_PX) * MINOR_GRID_PX : v;
+            }
+
+            function pxToMeters(px) {
+                return (px / MAJOR_GRID_PX) * state.scaleMetersPerMajor;
+            }
+
+            function getObjectCenter(obj) {
+                if (obj.linear) {
+                    const len = obj.length || obj.w || 120;
+                    const ang = obj.angle || 0;
+                    return {
+                        x: obj.x + Math.cos(ang) * len * 0.5,
+                        y: obj.y + Math.sin(ang) * len * 0.5
+                    };
+                }
+                return { x: obj.x + obj.w / 2, y: obj.y + obj.h / 2 };
+            }
+
+            function createObject(typeId, x, y, extra = {}) {
+                const def = ITEM_MAP[typeId];
+                if (!def) return null;
+                pushHistory();
+                const obj = {
+                    uid: 'obj_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
+                    typeId: def.id,
+                    name: extra.name || def.name,
+                    shots: extra.shots !== undefined ? extra.shots : (def.shots || 0),
+                    x: snapVal(x),
+                    y: snapVal(y),
+                    w: extra.w || def.w,
+                    h: extra.h || def.h,
+                    angle: extra.angle || 0,
+                    linear: !!def.linear,
+                    resizableHeight: !!def.resizableHeight,
+                    tableProp: def.tableProp || extra.tableProp || null,
+                    isRuler: !!def.isRuler,
+                    length: extra.length || def.w,
+                    color: def.color,
+                    stroke: def.stroke,
+                    svg: def.svg || null,
+                    customSrc: extra.customSrc || null
+                };
+                state.objects.push(obj);
+                state.selectedUid = obj.uid;
+                renderAll();
+                return obj;
+            }
+
+            function buildPalette() {
+                paletteContainer.innerHTML = '';
+                CATEGORIES.forEach(cat => {
+                    const sec = document.createElement('div');
+                    sec.innerHTML = `<div class="text-[11px] font-semibold text-slate-400 mb-2">${cat.title}</div>`;
+                    const grid = document.createElement('div');
+                    grid.className = 'grid grid-cols-2 gap-2';
+
+                    cat.items.forEach(item => {
+                        const card = document.createElement('button');
+                        card.type = 'button';
+                        card.className = 'palette-item flex flex-col items-center justify-center p-2 rounded-lg bg-slate-800/70 border border-slate-700/80 text-center gap-1.5';
+                        card.draggable = true;
+
+                        const preview = document.createElement('div');
+                        preview.className = 'w-12 h-10 flex items-center justify-center';
+                        if (item.svg && !item.linear) {
+                            preview.innerHTML = item.svg;
+                        } else if (item.svg && item.linear) {
+                            preview.innerHTML = item.svg;
+                        } else {
+                            preview.innerHTML = `<div class="w-11 h-2.5 rounded-sm" style="background:${item.color};border:1.5px solid ${item.stroke}"></div>`;
+                        }
+
+                        const label = document.createElement('span');
+                        label.className = 'text-[11px] leading-tight text-slate-200 font-medium';
+                        label.textContent = item.name;
+
+                        card.appendChild(preview);
+                        card.appendChild(label);
+
+                        card.addEventListener('dragstart', e => {
+                            e.dataTransfer.setData('text/plain', item.id);
+                        });
+                        card.addEventListener('click', () => {
+                            const rect = viewport.getBoundingClientRect();
+                            const cx = (viewport.scrollLeft + rect.width * 0.45) / state.zoom;
+                            const cy = (viewport.scrollTop + rect.height * 0.45) / state.zoom;
+                            createObject(item.id, cx, cy);
+                            showToast(`Aggiunto ${item.name}`);
+                        });
+
+                        grid.appendChild(card);
+                    });
+
+                    sec.appendChild(grid);
+                    paletteContainer.appendChild(sec);
+                });
+            }
+
+            function renderLinks() {
+                const defs = linksSvg.querySelector('defs');
+                linksSvg.innerHTML = '';
+                if (defs) linksSvg.appendChild(defs);
+
+                state.links.forEach(lnk => {
+                    const src = state.objects.find(o => o.uid === lnk.sourceUid);
+                    const dst = state.objects.find(o => o.uid === lnk.targetUid);
+                    if (!src || !dst) return;
+                    const p1 = getObjectCenter(src);
+                    const p2 = getObjectCenter(dst);
+
+                    const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+                    line.setAttribute('x1', p1.x);
+                    line.setAttribute('y1', p1.y);
+                    line.setAttribute('x2', p2.x);
+                    line.setAttribute('y2', p2.y);
+                    line.setAttribute('stroke', '#38bdf8');
+                    line.setAttribute('stroke-width', '2.5');
+                    line.setAttribute('stroke-dasharray', '7 5');
+                    line.setAttribute('marker-end', 'url(#arrow-link)');
+                    linksSvg.appendChild(line);
+                });
+            }
+
+            function renderObjects() {
+                objectsLayer.innerHTML = '';
+                let totalShots = 0;
+
+                state.objects.forEach(obj => {
+                    totalShots += Number(obj.shots || 0);
+                    const el = document.createElement('div');
+                    el.className = 'stage-obj';
+                    el.dataset.uid = obj.uid;
+
+                    if (obj.uid === state.selectedUid) el.classList.add('selected');
+                    if (obj.uid === state.linkSourceUid) el.classList.add('link-source');
+
+                    if (obj.linear) {
+                        const len = Math.max(10, obj.length || obj.w || 120);
+                        const thick = obj.h || 14;
+                        const deg = ((obj.angle || 0) * 180) / Math.PI;
+
+                        el.style.left = obj.x + 'px';
+                        el.style.top = (obj.y - thick / 2) + 'px';
+                        el.style.width = len + 'px';
+                        el.style.height = thick + 'px';
+                        el.style.transformOrigin = `0 ${thick / 2}px`;
+                        el.style.transform = `rotate(${deg}deg)`;
+
+                        const bar = document.createElement('div');
+                        bar.className = 'w-full h-full rounded-sm flex items-center justify-center relative overflow-hidden';
+
+                        if (obj.typeId === 'barricade') {
+                            bar.style.background = 'repeating-linear-gradient(90deg, #d6b485 0px, #d6b485 18px, #5c3a1e 18px, #5c3a1e 21px)';
+                            bar.style.border = '2px solid #3f2612';
+                            bar.style.boxShadow = 'inset 0 2px 0 rgba(255,255,255,0.35), inset 0 -2px 0 rgba(0,0,0,0.35)';
+                        } else if (obj.typeId === 'barricade-window') {
+                            bar.style.background = 'linear-gradient(90deg, #d6b485 0%, #d6b485 28%, rgba(15,23,42,0.18) 28%, rgba(15,23,42,0.18) 72%, #d6b485 72%, #d6b485 100%)';
+                            bar.style.border = '2px solid #3f2612';
+                            bar.style.boxShadow = 'inset 0 2px 0 rgba(255,255,255,0.35), inset 0 -2px 0 rgba(0,0,0,0.35)';
+                            const winTag = document.createElement('span');
+                            winTag.className = 'px-1.5 py-0.5 rounded bg-slate-950/80 text-amber-200 border border-amber-400/50 text-[9px] font-semibold whitespace-nowrap pointer-events-none';
+                            winTag.style.transform = `rotate(${-deg}deg)`;
+                            winTag.textContent = 'FINESTRA';
+                            bar.appendChild(winTag);
+                        } else if (obj.typeId === 'table-gun' || obj.typeId === 'table-mags') {
+                            bar.style.background = 'linear-gradient(180deg, #d97706 0%, #92400e 100%)';
+                            bar.style.border = '2.5px solid #451a03';
+                            bar.style.borderRadius = '4px';
+                            bar.style.boxShadow = 'inset 0 0 0 2px rgba(254,243,199,0.22)';
+                            const propBadge = document.createElement('span');
+                            propBadge.className = 'px-1.5 py-0.5 rounded bg-slate-950/85 text-amber-200 border border-amber-400/50 text-[10px] font-semibold whitespace-nowrap pointer-events-none';
+                            propBadge.style.transform = `rotate(${-deg}deg)`;
+                            propBadge.textContent = obj.tableProp === 'gun' ? '🔫 Pistola' : '📎 Caricatori';
+                            bar.appendChild(propBadge);
+                        } else {
+                            bar.style.backgroundColor = obj.color || '#cbd5e1';
+                            bar.style.border = `2px solid ${obj.stroke || '#475569'}`;
+                        }
+
+                        if (obj.isRuler) {
+                            const meters = pxToMeters(len).toFixed(2);
+                            const badge = document.createElement('span');
+                            badge.className = 'px-1.5 py-0.5 rounded bg-slate-950/90 text-amber-300 border border-amber-400/60 text-[11px] font-bold whitespace-nowrap pointer-events-none';
+                            badge.style.transform = `rotate(${-deg}deg)`;
+                            badge.textContent = `${meters} m`;
+                            bar.appendChild(badge);
+                        }
+                        el.appendChild(bar);
+
+                        const hStart = document.createElement('div');
+                        hStart.className = 'endpoint-handle';
+                        hStart.style.left = '0px';
+                        hStart.style.top = (thick / 2) + 'px';
+                        hStart.addEventListener('mousedown', e => startEndpointDrag(e, obj, 'start'));
+                        hStart.addEventListener('touchstart', e => startEndpointDrag(e, obj, 'start'), { passive: false });
+                        el.appendChild(hStart);
+
+                        const hEnd = document.createElement('div');
+                        hEnd.className = 'endpoint-handle';
+                        hEnd.style.left = len + 'px';
+                        hEnd.style.top = (thick / 2) + 'px';
+                        hEnd.addEventListener('mousedown', e => startEndpointDrag(e, obj, 'end'));
+                        hEnd.addEventListener('touchstart', e => startEndpointDrag(e, obj, 'end'), { passive: false });
+                        el.appendChild(hEnd);
+
+                        if (obj.resizableHeight) {
+                            const hHeight = document.createElement('div');
+                            hHeight.className = 'height-handle';
+                            hHeight.style.left = (len / 2) + 'px';
+                            hHeight.style.top = '0px';
+                            hHeight.addEventListener('mousedown', e => startHeightDrag(e, obj));
+                            hHeight.addEventListener('touchstart', e => startHeightDrag(e, obj), { passive: false });
+                            el.appendChild(hHeight);
+                        }
+                    } else {
+                        el.style.left = obj.x + 'px';
+                        el.style.top = obj.y + 'px';
+                        el.style.width = obj.w + 'px';
+                        el.style.height = obj.h + 'px';
+                        el.style.transform = `rotate(${obj.angle || 0}deg)`;
+
+                        if (obj.customSrc) {
+                            el.innerHTML = `<img src="${obj.customSrc}" alt="${obj.name}" class="w-full h-full object-contain pointer-events-none">`;
+                        } else if (obj.svg) {
+                            el.innerHTML = obj.svg;
+                        }
+                    }
+
+                    el.addEventListener('mousedown', e => {
+                        if (e.target.classList.contains('endpoint-handle') || e.target.classList.contains('height-handle')) return;
+                        handleObjectPointerDown(e, obj);
+                    });
+                    el.addEventListener('touchstart', e => {
+                        if (e.target.classList.contains('endpoint-handle') || e.target.classList.contains('height-handle')) return;
+                        handleObjectPointerDown(e, obj);
+                    }, { passive: false });
+
+                    el.addEventListener('dblclick', () => {
+                        pushHistory();
+                        if (obj.linear) {
+                            obj.angle = (obj.angle || 0) + Math.PI / 4;
+                        } else {
+                            obj.angle = ((obj.angle || 0) + 45) % 360;
+                        }
+                        renderAll();
+                    });
+
+                    objectsLayer.appendChild(el);
+                });
+
+                shotCounter.textContent = `${totalShots} Colpi`;
+            }
+
+            function renderSelectionToolbar() {
+                const obj = state.objects.find(o => o.uid === state.selectedUid);
+                if (!obj) {
+                    selectionToolbar.classList.add('hidden');
+                    return;
+                }
+                selectionToolbar.classList.remove('hidden');
+                document.getElementById('sel-name').textContent = obj.name;
+            }
+
+            function renderScaleLegend() {
+                const val = Number(state.scaleMetersPerMajor || 2).toFixed(1);
+                scaleLegendText.textContent = `1□ = ${val} m`;
+            }
+
+            function renderAll() {
+                renderLinks();
+                renderObjects();
+                renderSelectionToolbar();
+                renderScaleLegend();
+            }
+
+            function getPointerStageCoords(e) {
+                const pt = e.touches && e.touches[0] ? e.touches[0] : e;
+                const rect = surface.getBoundingClientRect();
+                return {
+                    x: (pt.clientX - rect.left) / state.zoom,
+                    y: (pt.clientY - rect.top) / state.zoom
+                };
+            }
+
+            function handleObjectPointerDown(e, obj) {
+                e.stopPropagation();
+
+                if (state.linkSourceUid && state.linkSourceUid !== obj.uid) {
+                    pushHistory();
+                    state.links.push({
+                        id: 'lnk_' + Date.now(),
+                        sourceUid: state.linkSourceUid,
+                        targetUid: obj.uid
+                    });
+                    state.linkSourceUid = null;
+                    state.selectedUid = obj.uid;
+                    renderAll();
+                    showToast('Collegamento creato');
+                    return;
+                }
+
+                state.selectedUid = obj.uid;
+                renderSelectionToolbar();
+                document.querySelectorAll('.stage-obj').forEach(node => {
+                    node.classList.toggle('selected', node.dataset.uid === obj.uid);
+                });
+
+                const startPt = getPointerStageCoords(e);
+                pushHistory();
+                dragSession = {
+                    mode: 'move',
+                    obj,
+                    startX: startPt.x,
+                    startY: startPt.y,
+                    origX: obj.x,
+                    origY: obj.y
+                };
+            }
+
+            function startEndpointDrag(e, obj, endType) {
+                e.stopPropagation();
+                e.preventDefault();
+                pushHistory();
+                const len = obj.length || obj.w || 120;
+                const ang = obj.angle || 0;
+                const x1 = obj.x;
+                const y1 = obj.y;
+                const x2 = x1 + Math.cos(ang) * len;
+                const y2 = y1 + Math.sin(ang) * len;
+
+                dragSession = {
+                    mode: 'endpoint',
+                    obj,
+                    endType,
+                    fixedX: endType === 'start' ? x2 : x1,
+                    fixedY: endType === 'start' ? y2 : y1
+                };
+            }
+
+            function startHeightDrag(e, obj) {
+                e.stopPropagation();
+                e.preventDefault();
+                pushHistory();
+                const pt = getPointerStageCoords(e);
+                dragSession = {
+                    mode: 'height',
+                    obj,
+                    startY: pt.y,
+                    origH: obj.h || 36
+                };
+            }
+
+            window.addEventListener('mousemove', e => {
+                if (!dragSession) return;
+                const pt = getPointerStageCoords(e);
+                const { obj } = dragSession;
+
+                if (dragSession.mode === 'move') {
+                    obj.x = snapVal(dragSession.origX + (pt.x - dragSession.startX));
+                    obj.y = snapVal(dragSession.origY + (pt.y - dragSession.startY));
+                } else if (dragSession.mode === 'endpoint') {
+                    const tx = snapVal(pt.x);
+                    const ty = snapVal(pt.y);
+                    const dx = tx - dragSession.fixedX;
+                    const dy = ty - dragSession.fixedY;
+                    const dist = Math.max(12, Math.hypot(dx, dy));
+                    let angle = Math.atan2(dy, dx);
+
+                    if (e.shiftKey) {
+                        const step = Math.PI / 12;
+                        angle = Math.round(angle / step) * step;
+                    }
+
+                    if (dragSession.endType === 'start') {
+                        obj.x = dragSession.fixedX + Math.cos(angle) * dist;
+                        obj.y = dragSession.fixedY + Math.sin(angle) * dist;
+                        obj.angle = angle + Math.PI;
+                    } else {
+                        obj.x = dragSession.fixedX;
+                        obj.y = dragSession.fixedY;
+                        obj.angle = angle;
+                    }
+                    obj.length = dist;
+                    obj.w = dist;
+                } else if (dragSession.mode === 'height') {
+                    const delta = dragSession.startY - pt.y;
+                    obj.h = Math.max(16, Math.min(180, dragSession.origH + delta * 2));
+                }
+                renderAll();
+            });
+
+            window.addEventListener('touchmove', e => {
+                if (!dragSession) return;
+                e.preventDefault();
+                const pt = getPointerStageCoords(e);
+                const { obj } = dragSession;
+                if (dragSession.mode === 'move') {
+                    obj.x = snapVal(dragSession.origX + (pt.x - dragSession.startX));
+                    obj.y = snapVal(dragSession.origY + (pt.y - dragSession.startY));
+                    renderAll();
+                }
+            }, { passive: false });
+
+            window.addEventListener('mouseup', () => { dragSession = null; });
+            window.addEventListener('touchend', () => { dragSession = null; });
+
+            surface.addEventListener('dragover', e => e.preventDefault());
+            surface.addEventListener('drop', e => {
+                e.preventDefault();
+                const typeId = e.dataTransfer.getData('text/plain');
+                if (!typeId) return;
+                const pt = getPointerStageCoords(e);
+                createObject(typeId, pt.x, pt.y);
+            });
+
+            surface.addEventListener('mousedown', () => {
+                state.selectedUid = null;
+                state.linkSourceUid = null;
+                renderAll();
+            });
+
+            // Toolbar selezione
+            document.getElementById('sel-rotate-left').addEventListener('click', () => {
+                const obj = state.objects.find(o => o.uid === state.selectedUid);
+                if (!obj) return;
+                pushHistory();
+                obj.angle = obj.linear ? (obj.angle || 0) - Math.PI / 12 : (obj.angle || 0) - 15;
+                renderAll();
+            });
+            document.getElementById('sel-rotate-right').addEventListener('click', () => {
+                const obj = state.objects.find(o => o.uid === state.selectedUid);
+                if (!obj) return;
+                pushHistory();
+                obj.angle = obj.linear ? (obj.angle || 0) + Math.PI / 12 : (obj.angle || 0) + 15;
+                renderAll();
+            });
+            document.getElementById('sel-link-bobber').addEventListener('click', () => {
+                if (!state.selectedUid) return;
+                state.linkSourceUid = state.selectedUid;
+                renderAll();
+                showToast('Clicca sul Bobber o bersaglio da collegare');
+            });
+            document.getElementById('sel-delete').addEventListener('click', () => {
+                if (!state.selectedUid) return;
+                pushHistory();
+                const uid = state.selectedUid;
+                state.objects = state.objects.filter(o => o.uid !== uid);
+                state.links = state.links.filter(l => l.sourceUid !== uid && l.targetUid !== uid);
+                state.selectedUid = null;
+                renderAll();
+            });
+
+            // Scala e snap
+            scaleInput.addEventListener('change', () => {
+                const v = parseFloat(scaleInput.value);
+                state.scaleMetersPerMajor = isNaN(v) || v <= 0 ? 2 : v;
+                renderAll();
+            });
+            document.getElementById('snap-toggle').addEventListener('change', e => {
+                state.snap = e.target.checked;
+            });
+
+            // Zoom
+            function setZoom(z) {
+                state.zoom = Math.max(0.4, Math.min(2, z));
+                surface.style.transform = `scale(${state.zoom})`;
+                zoomLabel.textContent = Math.round(state.zoom * 100) + '%';
+            }
+            document.getElementById('zoom-in').addEventListener('click', () => setZoom(state.zoom + 0.1));
+            document.getElementById('zoom-out').addEventListener('click', () => setZoom(state.zoom - 0.1));
+            document.getElementById('zoom-reset').addEventListener('click', () => setZoom(0.75));
+
+            // Esempi
+            const examplesMenu = document.getElementById('examples-menu');
+            document.getElementById('btn-examples').addEventListener('click', e => {
+                e.stopPropagation();
+                examplesMenu.classList.toggle('hidden');
+            });
+            window.addEventListener('click', () => examplesMenu.classList.add('hidden'));
+
+            function loadPreset(type) {
+                pushHistory();
+                state.objects = [];
+                state.links = [];
+                const count = type === 'short' ? 6 : (type === 'medium' ? 12 : 16);
+                for (let i = 0; i < count; i++) {
+                    const id = i % 5 === 0 ? 'pepper-popper' : (i % 4 === 0 ? 'ipsc-hostage' : 'ipsc-classic');
+                    createObject(id, 300 + (i % 6) * 180, 260 + Math.floor(i / 6) * 160);
+                }
+                createObject('start-box', 680, 740);
+                createObject('barricade', 480, 560, { length: 240, angle: 0 });
+                showToast(`Caricato stage ${type.toUpperCase()}`);
+            }
+            examplesMenu.querySelectorAll('[data-preset]').forEach(btn => {
+                btn.addEventListener('click', () => loadPreset(btn.dataset.preset));
+            });
+
+            // Undo / Clear / JSON
+            document.getElementById('btn-undo').addEventListener('click', undo);
+            window.addEventListener('keydown', e => {
+                if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+                    e.preventDefault();
+                    undo();
+                }
+            });
+
+            document.getElementById('btn-clear').addEventListener('click', () => {
+                pushHistory();
+                state.objects = [];
+                state.links = [];
+                state.selectedUid = null;
+                state.linkSourceUid = null;
+                renderAll();
+                showToast('Stage svuotato');
+            });
+
+            document.getElementById('btn-save-json').addEventListener('click', () => {
+                const payload = {
+                    title: document.getElementById('stage-title').value,
+                    scaleMetersPerMajor: state.scaleMetersPerMajor,
+                    objects: state.objects,
+                    links: state.links,
+                    scores: scoresData
+                };
+                const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = 'ipsc-stage.json';
+                a.click();
+                URL.revokeObjectURL(url);
+                showToast('Progetto e prove salvati in JSON');
+            });
+
+            const jsonFileInput = document.getElementById('json-file-input');
+            document.getElementById('btn-load-json').addEventListener('click', () => jsonFileInput.click());
+            jsonFileInput.addEventListener('change', e => {
+                const file = e.target.files && e.target.files[0];
+                if (!file) return;
+                const reader = new FileReader();
+                reader.onload = () => {
+                    try {
+                        const data = JSON.parse(String(reader.result || '{}'));
+                        pushHistory();
+                        if (data.title) document.getElementById('stage-title').value = data.title;
+                        if (data.scaleMetersPerMajor) {
+                            state.scaleMetersPerMajor = Number(data.scaleMetersPerMajor) || 2;
+                            scaleInput.value = state.scaleMetersPerMajor;
+                        }
+                        state.objects = Array.isArray(data.objects) ? data.objects : [];
+                        state.links = Array.isArray(data.links) ? data.links : [];
+                        if (Array.isArray(data.scores)) {
+                            scoresData.length = 0;
+                            data.scores.forEach(s => {
+                                scoresData.push({
+                                    a: s.a ?? 0,
+                                    c: s.c ?? 0,
+                                    d: s.d ?? 0,
+                                    ns: s.ns ?? 0,
+                                    miss: s.miss ?? 0,
+                                    t: s.t ?? 0
+                                });
+                            });
+                            if (scoresData.length === 0) {
+                                scoresData.push({ a: 0, c: 0, d: 0, ns: 0, miss: 0, t: 0 });
+                            }
+                            renderScores();
+                        }
+                        state.selectedUid = null;
+                        renderAll();
+                        showToast('Progetto caricato');
+                    } catch {
+                        showToast('File JSON non valido');
+                    }
+                };
+                reader.readAsText(file);
+                jsonFileInput.value = '';
+            });
+
+            // Immagine personalizzata
+            const customImgInput = document.getElementById('custom-image-input');
+            document.getElementById('btn-custom-upload').addEventListener('click', () => customImgInput.click());
+            customImgInput.addEventListener('change', e => {
+                const file = e.target.files && e.target.files[0];
+                if (!file) return;
+                const reader = new FileReader();
+                reader.onload = () => {
+                    const src = String(reader.result || '');
+                    pushHistory();
+                    const obj = {
+                        uid: 'obj_' + Date.now(),
+                        typeId: 'custom',
+                        name: file.name.replace(/\.[^.]+$/, ''),
+                        shots: 0,
+                        x: 500,
+                        y: 400,
+                        w: 90,
+                        h: 90,
+                        angle: 0,
+                        linear: false,
+                        customSrc: src
+                    };
+                    state.objects.push(obj);
+                    state.selectedUid = obj.uid;
+                    renderAll();
+                    showToast('Immagine aggiunta');
+                };
+                reader.readAsDataURL(file);
+                customImgInput.value = '';
+            });
+
+            // Esportazione Stage 2D in PNG
+            document.getElementById('btn-export-png').addEventListener('click', () => {
+                const canvas = document.createElement('canvas');
+                canvas.width = STAGE_W;
+                canvas.height = STAGE_H;
+                const ctx = canvas.getContext('2d');
+
+                ctx.fillStyle = '#0f172a';
+                ctx.fillRect(0, 0, STAGE_W, STAGE_H);
+
+                // Griglia
+                ctx.strokeStyle = 'rgba(56, 189, 248, 0.14)';
+                ctx.lineWidth = 1;
+                for (let x = 0; x <= STAGE_W; x += MINOR_GRID_PX) {
+                    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, STAGE_H); ctx.stroke();
+                }
+                for (let y = 0; y <= STAGE_H; y += MINOR_GRID_PX) {
+                    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(STAGE_W, y); ctx.stroke();
+                }
+                ctx.strokeStyle = 'rgba(56, 189, 248, 0.34)';
+                for (let x = 0; x <= STAGE_W; x += MAJOR_GRID_PX) {
+                    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, STAGE_H); ctx.stroke();
+                }
+                for (let y = 0; y <= STAGE_H; y += MAJOR_GRID_PX) {
+                    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(STAGE_W, y); ctx.stroke();
+                }
+
+                // Link
+                state.links.forEach(lnk => {
+                    const src = state.objects.find(o => o.uid === lnk.sourceUid);
+                    const dst = state.objects.find(o => o.uid === lnk.targetUid);
+                    if (!src || !dst) return;
+                    const p1 = getObjectCenter(src);
+                    const p2 = getObjectCenter(dst);
+                    ctx.save();
+                    ctx.strokeStyle = '#38bdf8';
+                    ctx.lineWidth = 3;
+                    ctx.setLineDash([8, 6]);
+                    ctx.beginPath();
+                    ctx.moveTo(p1.x, p1.y);
+                    ctx.lineTo(p2.x, p2.y);
+                    ctx.stroke();
+                    ctx.restore();
+                });
+
+                // Oggetti lineari
+                state.objects.filter(o => o.linear).forEach(obj => {
+                    const len = obj.length || obj.w || 120;
+                    const thick = obj.h || 14;
+                    ctx.save();
+                    ctx.translate(obj.x, obj.y);
+                    ctx.rotate(obj.angle || 0);
+                    ctx.fillStyle = obj.color || '#cbd5e1';
+                    ctx.strokeStyle = obj.stroke || '#475569';
+                    ctx.lineWidth = 2;
+                    ctx.fillRect(0, -thick / 2, len, thick);
+                    ctx.strokeRect(0, -thick / 2, len, thick);
+                    if (obj.isRuler) {
+                        ctx.fillStyle = '#fde68a';
+                        ctx.font = 'bold 14px Inter, sans-serif';
+                        ctx.textAlign = 'center';
+                        ctx.fillText(`${pxToMeters(len).toFixed(2)} m`, len / 2, -10);
+                    }
+                    ctx.restore();
+                });
+
+                // Header & scala sull'export
+                const title = document.getElementById('stage-title').value || 'IPSC Stage';
+                ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
+                ctx.fillRect(24, 20, 420, 46);
+                ctx.fillStyle = '#f8fafc';
+                ctx.font = 'bold 20px Inter, sans-serif';
+                ctx.fillText(`${title}  (${shotCounter.textContent})`, 38, 50);
+
+                ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
+                ctx.fillRect(24, STAGE_H - 68, 220, 44);
+                ctx.fillStyle = '#38bdf8';
+                ctx.fillRect(38, STAGE_H - 52, 100, 10);
+                ctx.fillStyle = '#f8fafc';
+                ctx.font = 'bold 14px Inter, sans-serif';
+                ctx.fillText(`1□ = ${Number(state.scaleMetersPerMajor).toFixed(1)} m`, 148, STAGE_H - 42);
+
+                const a = document.createElement('a');
+                a.href = canvas.toDataURL('image/png');
+                a.download = 'ipsc-stage.png';
+                a.click();
+                showToast('Stage esportato in PNG');
+            });
+
+            // Vista 3D con Three.js
+            const modal3d = document.getElementById('modal-3d');
+            const container3d = document.getElementById('container-3d');
+            let renderer3d = null;
+            let animId3d = null;
+            let cleanup3dListeners = null;
+
+            function createLabelTexture(text, bgColor = 'rgba(15,23,42,0.88)', textColor = '#f8fafc') {
+                const canvas = document.createElement('canvas');
+                canvas.width = 160;
+                canvas.height = 64;
+                const ctx = canvas.getContext('2d');
+                ctx.fillStyle = bgColor;
+                ctx.beginPath();
+                ctx.roundRect(6, 8, 148, 48, 12);
+                ctx.fill();
+                ctx.strokeStyle = 'rgba(148,163,184,0.45)';
+                ctx.lineWidth = 3;
+                ctx.stroke();
+                ctx.fillStyle = textColor;
+                ctx.font = 'bold 28px Inter, sans-serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(text, 80, 33);
+                const tex = new THREE.CanvasTexture(canvas);
+                tex.needsUpdate = true;
+                return tex;
+            }
+
+            function open3DView() {
+                if (animId3d) cancelAnimationFrame(animId3d);
+                if (cleanup3dListeners) {
+                    cleanup3dListeners();
+                    cleanup3dListeners = null;
+                }
+
+                modal3d.classList.remove('hidden');
+                container3d.innerHTML = '';
+
+                const width = container3d.clientWidth || 900;
+                const height = container3d.clientHeight || 600;
+
+                const scene = new THREE.Scene();
+                scene.background = new THREE.Color('#0f172a');
+                scene.fog = new THREE.Fog('#0f172a', 42, 95);
+
+                const camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 200);
+
+                renderer3d = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+                renderer3d.setSize(width, height);
+                renderer3d.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+                renderer3d.shadowMap.enabled = true;
+                renderer3d.shadowMap.type = THREE.PCFSoftShadowMap;
+                container3d.appendChild(renderer3d.domElement);
+
+                const hemi = new THREE.HemisphereLight(0xf8fafc, 0x334155, 0.85);
+                scene.add(hemi);
+
+                const dir = new THREE.DirectionalLight(0xfffbeb, 0.9);
+                dir.position.set(16, 28, 18);
+                dir.castShadow = true;
+                dir.shadow.mapSize.set(2048, 2048);
+                dir.shadow.camera.near = 2;
+                dir.shadow.camera.far = 80;
+                const d = 24;
+                dir.shadow.camera.left = -d;
+                dir.shadow.camera.right = d;
+                dir.shadow.camera.top = d;
+                dir.shadow.camera.bottom = -d;
+                scene.add(dir);
+
+                const ground = new THREE.Mesh(
+                    new THREE.PlaneGeometry(44, 30),
+                    new THREE.MeshStandardMaterial({ color: '#6b7d4b', roughness: 0.92, metalness: 0.04 })
+                );
+                ground.rotation.x = -Math.PI / 2;
+                ground.receiveShadow = true;
+                scene.add(ground);
+
+                const grid = new THREE.GridHelper(44, 22, '#94a3b8', 'rgba(226,232,240,0.18)');
+                grid.position.y = 0.02;
+                scene.add(grid);
+
+                const wallMat = new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.85 });
+                const backWall = new THREE.Mesh(new THREE.BoxGeometry(44.6, 3.8, 0.9), wallMat);
+                backWall.position.set(0, 1.9, -15.3);
+                backWall.castShadow = true;
+                backWall.receiveShadow = true;
+                scene.add(backWall);
+
+                const crest = new THREE.Mesh(
+                    new THREE.BoxGeometry(44.6, 0.25, 0.98),
+                    new THREE.MeshStandardMaterial({ color: '#eab308', roughness: 0.7 })
+                );
+                crest.position.set(0, 3.85, -15.3);
+                scene.add(crest);
+
+                const sideWallGeo = new THREE.BoxGeometry(0.8, 2.2, 30.8);
+                const leftWall = new THREE.Mesh(sideWallGeo, wallMat);
+                leftWall.position.set(-22.2, 1.1, 0);
+                leftWall.castShadow = true;
+                scene.add(leftWall);
+
+                const rightWall = new THREE.Mesh(sideWallGeo, wallMat);
+                rightWall.position.set(22.2, 1.1, 0);
+                rightWall.castShadow = true;
+                scene.add(rightWall);
+
+                const standGreyMat = new THREE.MeshStandardMaterial({ color: '#475569', roughness: 0.6, metalness: 0.3 });
+                const postBlackMat = new THREE.MeshStandardMaterial({ color: '#0f172a', roughness: 0.5, metalness: 0.5 });
+
+                const addOutline = (mesh, color = 0x090d16) => {
+                    const edges = new THREE.EdgesGeometry(mesh.geometry);
+                    mesh.add(new THREE.LineSegments(edges, new THREE.LineBasicMaterial({ color })));
+                };
+
+                const textureCache = new Map();
+                const loadSvgTexture = (svgMarkup, onReady) => {
+                    if (!svgMarkup) return onReady(null);
+                    if (textureCache.has(svgMarkup)) return onReady(textureCache.get(svgMarkup));
+
+                    const img = new Image();
+                    const blob = new Blob([svgMarkup], { type: 'image/svg+xml;charset=utf-8' });
+                    const url = URL.createObjectURL(blob);
+                    img.onload = () => {
+                        const tex = new THREE.Texture(img);
+                        tex.needsUpdate = true;
+                        tex.minFilter = THREE.LinearFilter;
+                        tex.magFilter = THREE.LinearFilter;
+                        textureCache.set(svgMarkup, tex);
+                        URL.revokeObjectURL(url);
+                        onReady(tex);
+                    };
+                    img.onerror = () => {
+                        URL.revokeObjectURL(url);
+                        onReady(null);
+                    };
+                    img.src = url;
+                };
+
+                const attachTargetPanel = (group, obj, w3d, h3d, yCenter) => {
+                    const def = ITEM_MAP[obj.typeId];
+                    const svgMarkup = obj.svg || (def && def.svg);
+
+                    // Texture Canvas 2D sincrona con zone A/C/D (sempre visibile in WebGL)
+                    const createIpscCardTexture = (isHardCover = false) => {
+                        const c = document.createElement('canvas');
+                        c.width = 256;
+                        c.height = 320;
+                        const ctx = c.getContext('2d');
+                        ctx.fillStyle = '#c5a476';
+                        ctx.fillRect(0, 0, c.width, c.height);
+
+                        // Bordi zone C e A
+                        ctx.strokeStyle = '#704724';
+                        ctx.lineWidth = 5;
+                        ctx.beginPath();
+                        ctx.moveTo(96, 36); ctx.lineTo(160, 36);
+                        ctx.lineTo(208, 118); ctx.lineTo(208, 202);
+                        ctx.lineTo(160, 284); ctx.lineTo(96, 284);
+                        ctx.lineTo(48, 202); ctx.lineTo(48, 118);
+                        ctx.closePath();
+                        ctx.stroke();
+
+                        ctx.lineWidth = 4;
+                        ctx.beginPath();
+                        ctx.moveTo(108, 72); ctx.lineTo(148, 72);
+                        ctx.lineTo(170, 128); ctx.lineTo(170, 192);
+                        ctx.lineTo(148, 240); ctx.lineTo(108, 240);
+                        ctx.lineTo(86, 192); ctx.lineTo(86, 128);
+                        ctx.closePath();
+                        ctx.stroke();
+
+                        ctx.fillStyle = '#5c3a1e';
+                        ctx.font = 'bold 42px Inter, sans-serif';
+                        ctx.textAlign = 'center';
+                        ctx.textBaseline = 'middle';
+                        ctx.fillText('A', 128, 160);
+                        ctx.font = 'bold 26px Inter, sans-serif';
+                        ctx.fillText('C', 67, 160);
+                        ctx.fillText('C', 189, 160);
+
+                        if (isHardCover) {
+                            ctx.fillStyle = '#1e293b';
+                            ctx.fillRect(0, 175, 256, 145);
+                            ctx.fillStyle = '#cbd5e1';
+                            ctx.font = 'bold 28px Inter, sans-serif';
+                            ctx.fillText('HARD', 128, 245);
+                        }
+
+                        const tex = new THREE.CanvasTexture(c);
+                        tex.needsUpdate = true;
+                        return tex;
+                    };
+
+                    // Crea la sagoma ottagonale allungata classica IPSC (come nell'immagine allegata)
+                    const createIpscShape = (w, h) => {
+                        const hw = w * 0.5;
+                        const hh = h * 0.5;
+                        const topW = w * 0.24;
+                        const botW = w * 0.26;
+                        const yShoulderTop = hh * 0.44;
+                        const yShoulderBot = -hh * 0.44;
+                        const shape = new THREE.Shape();
+                        shape.moveTo(-topW, hh);
+                        shape.lineTo(topW, hh);
+                        shape.lineTo(hw, yShoulderTop);
+                        shape.lineTo(hw, yShoulderBot);
+                        shape.lineTo(botW, -hh);
+                        shape.lineTo(-botW, -hh);
+                        shape.lineTo(-hw, yShoulderBot);
+                        shape.lineTo(-hw, yShoulderTop);
+                        shape.closePath();
+                        return shape;
+                    };
+
+                    // Crea una carta IPSC sagomata (con spessore, bordo netto e opzione texture SVG)
+                    const buildCutoutCard = (cw, ch, tintHex, tex, isNoShootOverlay = false) => {
+                        const cardGroup = new THREE.Group();
+                        const shape = createIpscShape(cw, ch);
+                        const depth = 0.04;
+
+                        // Corpo estruso solido per il bordo/spessore
+                        const geom = new THREE.ExtrudeGeometry(shape, {
+                            depth,
+                            bevelEnabled: false
+                        });
+                        geom.translate(0, 0, -depth / 2);
+
+                        const mat = new THREE.MeshStandardMaterial({
+                            color: tintHex,
+                            roughness: isNoShootOverlay ? 0.65 : 0.85,
+                            metalness: 0.04,
+                            side: THREE.DoubleSide
+                        });
+                        const mesh = new THREE.Mesh(geom, mat);
+                        mesh.castShadow = true;
+                        mesh.receiveShadow = true;
+
+                        const edges = new THREE.EdgesGeometry(geom);
+                        mesh.add(new THREE.LineSegments(
+                            edges,
+                            new THREE.LineBasicMaterial({ color: isNoShootOverlay ? 0xdc2626 : 0x3f2612 })
+                        ));
+                        cardGroup.add(mesh);
+
+                        // Faccia sagomata con ShapeGeometry (UV sempre valide, zero z-fighting)
+                        if (tex && !isNoShootOverlay) {
+                            const faceShape = createIpscShape(cw * 0.96, ch * 0.96);
+                            const faceGeom = new THREE.ShapeGeometry(faceShape);
+                            const pos = faceGeom.attributes.position;
+                            const uv = faceGeom.attributes.uv;
+                            for (let i = 0; i < pos.count; i++) {
+                                uv.setXY(
+                                    i,
+                                    (pos.getX(i) + cw * 0.48) / (cw * 0.96),
+                                    (pos.getY(i) + ch * 0.48) / (ch * 0.96)
+                                );
+                            }
+                            uv.needsUpdate = true;
+
+                            const faceMat = new THREE.MeshStandardMaterial({
+                                map: tex,
+                                side: THREE.DoubleSide,
+                                roughness: 0.8
+                            });
+                            const frontFace = new THREE.Mesh(faceGeom, faceMat);
+                            frontFace.position.z = depth * 0.5 + 0.008;
+                            cardGroup.add(frontFace);
+
+                            const backFace = new THREE.Mesh(faceGeom, faceMat);
+                            backFace.rotation.y = Math.PI;
+                            backFace.position.z = -depth * 0.5 - 0.008;
+                            cardGroup.add(backFace);
+                        } else if (isNoShootOverlay) {
+                            // X rossa tipica del No-Shoot su entrambi i lati
+                            const barMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.5, side: THREE.DoubleSide });
+                            [-1, 1].forEach(side => {
+                                const zPos = side * (depth * 0.5 + 0.012);
+                                const b1 = new THREE.Mesh(new THREE.BoxGeometry(cw * 0.56, 0.06, 0.02), barMat);
+                                b1.rotation.z = Math.PI / 4;
+                                b1.position.z = zPos;
+                                const b2 = b1.clone();
+                                b2.rotation.z = -Math.PI / 4;
+                                cardGroup.add(b1, b2);
+                            });
+                        }
+
+                        return cardGroup;
+                    };
+
+                    const makePanel = () => {
+                        const typeId = obj.typeId;
+                        const isDouble = typeId === 'ipsc-double' || typeId === 'ipsc-double-hostage';
+                        const isHostage = typeId === 'ipsc-hostage' || typeId === 'ipsc-double-hostage';
+                        const isNoShoot = typeId === 'ipsc-noshoot';
+                        const isHardCover = typeId === 'ipsc-hardcover';
+                        const cardTex = isNoShoot ? null : createIpscCardTexture(isHardCover);
+
+                        const container = new THREE.Group();
+                        container.position.set(0, yCenter, 0);
+
+                        if (isDouble) {
+                            const singleW = w3d * 0.54;
+                            const leftCard = buildCutoutCard(singleW, h3d * 0.94, 0xc5a476, cardTex);
+                            leftCard.position.set(-w3d * 0.24, 0.04, -0.02);
+                            leftCard.rotation.z = 0.04;
+
+                            const rightCard = buildCutoutCard(singleW, h3d * 0.94, 0xc5a476, cardTex);
+                            rightCard.position.set(w3d * 0.24, -0.04, 0.03);
+                            rightCard.rotation.z = -0.04;
+
+                            container.add(leftCard, rightCard);
+                        } else {
+                            const cardTint = isNoShoot ? 0xf8fafc : 0xc5a476;
+                            const mainCard = buildCutoutCard(w3d, h3d, cardTint, cardTex, isNoShoot);
+                            container.add(mainCard);
+                        }
+
+                        if (isHostage) {
+                            if (isDouble) {
+                                // Carta ostacolo totalmente bianca, verticale e in mezzo alle due carte
+                                const nsCard = buildCutoutCard(w3d * 0.44, h3d * 1.02, 0xffffff, null, false);
+                                nsCard.position.set(0, 0.04, 0.16);
+                                nsCard.rotation.z = 0;
+                                container.add(nsCard);
+                            } else {
+                                // Carta ostaggio totalmente bianca e davanti alla carta singola
+                                const nsCard = buildCutoutCard(w3d * 0.72, h3d * 0.76, 0xffffff, null, false);
+                                nsCard.position.set(-w3d * 0.18, h3d * 0.12, 0.16);
+                                nsCard.rotation.z = 0.04;
+                                container.add(nsCard);
+                            }
+                        }
+
+                        group.add(container);
+                    };
+
+                    if (obj.customSrc) {
+                        new THREE.TextureLoader().load(obj.customSrc, tex => {
+                            tex.needsUpdate = true;
+                            const container = new THREE.Group();
+                            container.position.set(0, yCenter, 0);
+                            const mainCard = buildCutoutCard(w3d, h3d, 0xc5a476, tex, false);
+                            container.add(mainCard);
+                            group.add(container);
+                        }, undefined, makePanel);
+                    } else {
+                        makePanel();
+                    }
+                };
+
+                let paperIdx = 0;
+                let metalIdx = 0;
+                const swingingGroups = [];
+
+                // Proporzioni classiche IPSC (in unità scena 3D, rapporto ~0.45m x 0.57m -> ~0.79)
+                const getIpscDimensions3D = (typeId) => {
+                    const baseW = 0.86;
+                    const baseH = 1.09;
+                    switch (typeId) {
+                        case 'ipsc-mini':
+                            return { w3: baseW * 0.75, h3: baseH * 0.75, isDouble: false };
+                        case 'ipsc-half':
+                            return { w3: baseW, h3: baseH * 0.72, isDouble: false };
+                        case 'ipsc-hostage':
+                            return { w3: baseW * 1.06, h3: baseH * 1.03, isDouble: false };
+                        case 'ipsc-double':
+                            return { w3: baseW * 1.92, h3: baseH * 0.94, isDouble: true };
+                        case 'ipsc-double-hostage':
+                            return { w3: baseW * 2.02, h3: baseH * 0.98, isDouble: true };
+                        case 'bobber':
+                            return { w3: baseW * 0.96, h3: baseH * 0.94, isDouble: false };
+                        case 'ipsc-classic':
+                        case 'ipsc-noshoot':
+                        case 'ipsc-hardcover':
+                        default:
+                            return { w3: baseW, h3: baseH, isDouble: false };
+                    }
+                };
+
+                state.objects.forEach(obj => {
+                    const group = new THREE.Group();
+                    const gx = ((obj.x - STAGE_W / 2) / STAGE_W) * 40;
+                    const gz = ((obj.y - STAGE_H / 2) / STAGE_H) * 26;
+                    group.position.set(gx, 0, gz);
+
+                    if (obj.linear) {
+                        const len3 = Math.max(0.8, ((obj.length || obj.w || 120) / STAGE_W) * 40);
+                        const isFault = obj.typeId === 'fault-line';
+                        const isRuler = obj.typeId === 'ruler-line';
+                        const isLink = obj.typeId === 'link-cable';
+                        const isBarricade = obj.typeId === 'barricade';
+                        const isBarricadeWin = obj.typeId === 'barricade-window';
+                        const isLowWall = obj.typeId === 'low-wall';
+                        const isTable = obj.typeId === 'table-gun' || obj.typeId === 'table-mags';
+                        const h3 = isFault ? 0.08 : (isRuler ? 0.12 : (isLink ? 0.16 : (isLowWall ? 1.5 : 2.9)));
+                        const thick = isFault ? 0.22 : (isRuler ? 0.24 : (isLink ? 0.16 : 0.24));
+
+                        if (isTable) {
+                            const d3 = Math.max(0.95, (obj.h / STAGE_H) * 26);
+                            const woodTopMat = new THREE.MeshStandardMaterial({ color: '#b45309', roughness: 0.78, metalness: 0.05 });
+                            const rimMat = new THREE.MeshStandardMaterial({ color: '#78350f', roughness: 0.7 });
+
+                            const top = new THREE.Mesh(new THREE.BoxGeometry(len3, 0.12, d3), woodTopMat);
+                            top.position.set(len3 / 2, 0.88, 0);
+                            top.castShadow = true;
+                            top.receiveShadow = true;
+                            addOutline(top);
+                            group.add(top);
+
+                            const apron = new THREE.Mesh(new THREE.BoxGeometry(len3 * 0.94, 0.14, d3 * 0.9), rimMat);
+                            apron.position.set(len3 / 2, 0.76, 0);
+                            group.add(apron);
+
+                            const legXs = [len3 * 0.08, len3 * 0.92];
+                            if (len3 > 3.2) legXs.splice(1, 0, len3 * 0.5);
+                            legXs.forEach(lx => {
+                                [-d3 * 0.42, d3 * 0.42].forEach(lz => {
+                                    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.86, 0.11), postBlackMat);
+                                    leg.position.set(lx, 0.43, lz);
+                                    leg.castShadow = true;
+                                    group.add(leg);
+                                });
+                            });
+
+                            const gunMat = new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.4, metalness: 0.65 });
+                            const gripMat = new THREE.MeshStandardMaterial({ color: '#0f172a', roughness: 0.8, metalness: 0.2 });
+
+                            if (obj.tableProp === 'gun') {
+                                const slide = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.09, 0.11), gunMat);
+                                slide.position.set(len3 * 0.5, 0.985, 0);
+                                slide.castShadow = true;
+                                addOutline(slide);
+                                group.add(slide);
+
+                                const grip = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.08, 0.22), gripMat);
+                                grip.position.set(len3 * 0.5 - 0.22, 0.975, 0.11);
+                                grip.rotation.y = 0.25;
+                                group.add(grip);
+                            } else {
+                                const magCount = Math.max(2, Math.min(5, Math.floor(len3 / 0.85)));
+                                for (let m = 0; m < magCount; m++) {
+                                    const mx = len3 * (0.22 + (m / Math.max(1, magCount - 1)) * 0.56);
+                                    const mag = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.08, 0.34), gunMat);
+                                    mag.position.set(mx, 0.98, (m % 2 === 0 ? -0.14 : 0.14));
+                                    mag.rotation.y = (m % 2 === 0 ? 0.12 : -0.12);
+                                    mag.castShadow = true;
+                                    addOutline(mag);
+                                    group.add(mag);
+                                }
+                            }
+                        } else if (isBarricade) {
+                            const woodMat = new THREE.MeshStandardMaterial({
+                                color: '#c89e6c',
+                                roughness: 0.85,
+                                metalness: 0.04
+                            });
+                            const frameMat = new THREE.MeshStandardMaterial({
+                                color: '#4a2e16',
+                                roughness: 0.78,
+                                metalness: 0.1
+                            });
+
+                            const panel = new THREE.Mesh(new THREE.BoxGeometry(len3, h3 - 0.16, 0.12), woodMat);
+                            panel.position.set(len3 / 2, h3 / 2 + 0.04, 0);
+                            panel.castShadow = true;
+                            panel.receiveShadow = true;
+                            addOutline(panel);
+                            group.add(panel);
+
+                            const topRail = new THREE.Mesh(new THREE.BoxGeometry(len3 + 0.06, 0.11, thick), frameMat);
+                            topRail.position.set(len3 / 2, h3, 0);
+                            topRail.castShadow = true;
+                            group.add(topRail);
+
+                            const botRail = new THREE.Mesh(new THREE.BoxGeometry(len3 + 0.06, 0.1, thick), frameMat);
+                            botRail.position.set(len3 / 2, 0.14, 0);
+                            group.add(botRail);
+
+                            const postCount = Math.max(2, Math.round(len3 / 2.2) + 1);
+                            for (let i = 0; i < postCount; i++) {
+                                const px = (len3 / (postCount - 1)) * i;
+                                const post = new THREE.Mesh(new THREE.BoxGeometry(0.14, h3 + 0.08, 0.18), frameMat);
+                                post.position.set(px, (h3 + 0.08) / 2, 0);
+                                post.castShadow = true;
+                                group.add(post);
+
+                                const foot = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.1, 0.96), postBlackMat);
+                                foot.position.set(px, 0.05, 0);
+                                foot.castShadow = true;
+                                group.add(foot);
+                            }
+                        } else if (isBarricadeWin) {
+                            const woodMat = new THREE.MeshStandardMaterial({ color: '#c89e6c', roughness: 0.85, metalness: 0.04 });
+                            const frameMat = new THREE.MeshStandardMaterial({ color: '#4a2e16', roughness: 0.78, metalness: 0.1 });
+
+                            const winW = Math.max(0.45, len3 * 0.44);
+                            const sideW = Math.max(0.2, (len3 - winW) / 2);
+                            const sillH = 1.24;
+                            const lintelH = 0.56;
+                            const lintelY = h3 - lintelH / 2;
+
+                            // Pannelli laterali sinistro e destro
+                            [-1, 1].forEach(dir => {
+                                const sidePanel = new THREE.Mesh(new THREE.BoxGeometry(sideW, h3 - 0.14, 0.12), woodMat);
+                                sidePanel.position.set(len3 / 2 + dir * (winW / 2 + sideW / 2), h3 / 2 + 0.03, 0);
+                                sidePanel.castShadow = true;
+                                sidePanel.receiveShadow = true;
+                                addOutline(sidePanel);
+                                group.add(sidePanel);
+                            });
+
+                            // Davanzale inferiore sotto la finestra
+                            const sill = new THREE.Mesh(new THREE.BoxGeometry(winW, sillH, 0.12), woodMat);
+                            sill.position.set(len3 / 2, sillH / 2 + 0.04, 0);
+                            sill.castShadow = true;
+                            sill.receiveShadow = true;
+                            addOutline(sill);
+                            group.add(sill);
+
+                            // Architrave superiore sopra la finestra
+                            const lintel = new THREE.Mesh(new THREE.BoxGeometry(winW, lintelH, 0.12), woodMat);
+                            lintel.position.set(len3 / 2, lintelY, 0);
+                            lintel.castShadow = true;
+                            addOutline(lintel);
+                            group.add(lintel);
+
+                            // Cornice perimetrale finestra
+                            const sillTrim = new THREE.Mesh(new THREE.BoxGeometry(winW + 0.08, 0.08, thick), frameMat);
+                            sillTrim.position.set(len3 / 2, sillH + 0.04, 0);
+                            group.add(sillTrim);
+
+                            const topRail = new THREE.Mesh(new THREE.BoxGeometry(len3 + 0.06, 0.11, thick), frameMat);
+                            topRail.position.set(len3 / 2, h3, 0);
+                            topRail.castShadow = true;
+                            group.add(topRail);
+
+                            [0, len3].forEach(px => {
+                                const post = new THREE.Mesh(new THREE.BoxGeometry(0.14, h3 + 0.08, 0.18), frameMat);
+                                post.position.set(px, (h3 + 0.08) / 2, 0);
+                                post.castShadow = true;
+                                group.add(post);
+
+                                const foot = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.1, 0.96), postBlackMat);
+                                foot.position.set(px, 0.05, 0);
+                                foot.castShadow = true;
+                                group.add(foot);
+                            });
+                        } else {
+                            const wall = new THREE.Mesh(
+                                new THREE.BoxGeometry(len3, h3, thick),
+                                new THREE.MeshStandardMaterial({ color: obj.color || '#cbd5e1', roughness: 0.7 })
+                            );
+                            wall.position.set(len3 / 2, h3 / 2, 0);
+                            wall.castShadow = true;
+                            wall.receiveShadow = true;
+                            addOutline(wall);
+                            group.add(wall);
+
+                            if (!isFault && !isRuler && !isLink) {
+                                [-0.35, 0.35].forEach(offset => {
+                                    const foot = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.12, 0.9), postBlackMat);
+                                    foot.position.set(len3 / 2 + offset * len3 * 0.45, 0.06, 0);
+                                    group.add(foot);
+                                });
+                            }
+                        }
+
+                        if (isRuler) {
+                            const meters = pxToMeters(obj.length || obj.w || 120).toFixed(2);
+                            const sprite = new THREE.Sprite(new THREE.SpriteMaterial({
+                                map: createLabelTexture(`${meters} m`, 'rgba(120,53,15,0.92)', '#fde68a'),
+                                transparent: true
+                            }));
+                            sprite.position.set(len3 / 2, 0.9, 0);
+                            sprite.scale.set(2.4, 0.95, 1);
+                            group.add(sprite);
+                        }
+
+                        group.rotation.y = -(obj.angle || 0);
+                    } else if (obj.typeId === 'start-box') {
+                        const w3 = Math.max(1.8, (obj.w / STAGE_W) * 40);
+                        const d3 = Math.max(1.8, (obj.h / STAGE_H) * 26);
+                        const border = new THREE.LineSegments(
+                            new THREE.EdgesGeometry(new THREE.BoxGeometry(w3, 0.05, d3)),
+                            new THREE.LineBasicMaterial({ color: 0x4ade80 })
+                        );
+                        border.position.y = 0.04;
+                        group.add(border);
+                        group.rotation.y = -((obj.angle || 0) * Math.PI) / 180;
+                    } else if (obj.typeId === 'barrel-blue') {
+                        const barrelMat = new THREE.MeshStandardMaterial({ color: '#0284c7', roughness: 0.48, metalness: 0.18 });
+                        const ribMat = new THREE.MeshStandardMaterial({ color: '#0369a1', roughness: 0.4, metalness: 0.35 });
+                        const lidMat = new THREE.MeshStandardMaterial({ color: '#0c4a6e', roughness: 0.55, metalness: 0.2 });
+
+                        const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.56, 0.54, 1.38, 24), barrelMat);
+                        barrel.position.y = 0.69;
+                        barrel.castShadow = true;
+                        barrel.receiveShadow = true;
+                        addOutline(barrel);
+                        group.add(barrel);
+
+                        [0.34, 1.04].forEach(ry => {
+                            const rib = new THREE.Mesh(new THREE.TorusGeometry(0.57, 0.045, 10, 24), ribMat);
+                            rib.rotation.x = Math.PI / 2;
+                            rib.position.y = ry;
+                            rib.castShadow = true;
+                            group.add(rib);
+                        });
+
+                        const lid = new THREE.Mesh(new THREE.CylinderGeometry(0.53, 0.55, 0.07, 24), lidMat);
+                        lid.position.y = 1.4;
+                        group.add(lid);
+
+                        const bung = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.08, 12), postBlackMat);
+                        bung.position.set(0.2, 1.43, 0.12);
+                        group.add(bung);
+                    } else if (
+                        obj.typeId === 'pepper-popper' || obj.typeId === 'mini-popper' ||
+                        obj.typeId === 'plate' || obj.typeId === 'mickey-mouse'
+                    ) {
+                        metalIdx += 1;
+                        const metalMat = new THREE.MeshStandardMaterial({
+                            color: '#38bdf8',
+                            roughness: 0.35,
+                            metalness: 0.45
+                        });
+
+                        const base = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.12, 0.68), standGreyMat);
+                        base.position.y = 0.06;
+                        base.castShadow = true;
+                        addOutline(base);
+                        group.add(base);
+
+                        if (obj.typeId === 'pepper-popper' || obj.typeId === 'mini-popper') {
+                            const scaleFactor = obj.typeId === 'mini-popper' ? 0.78 : 1.0;
+                            const head = new THREE.Mesh(
+                                new THREE.CylinderGeometry(0.42 * scaleFactor, 0.42 * scaleFactor, 0.1, 24),
+                                metalMat
+                            );
+                            head.rotation.x = Math.PI / 2;
+                            head.position.set(0, 1.48 * scaleFactor + 0.12, 0);
+                            head.castShadow = true;
+                            addOutline(head);
+                            group.add(head);
+
+                            const stem = new THREE.Mesh(
+                                new THREE.BoxGeometry(0.28 * scaleFactor, 1.15 * scaleFactor, 0.1),
+                                metalMat
+                            );
+                            stem.position.set(0, 0.68 * scaleFactor + 0.12, 0);
+                            stem.castShadow = true;
+                            addOutline(stem);
+                            group.add(stem);
+                        } else if (obj.typeId === 'plate') {
+                            const plate = new THREE.Mesh(
+                                new THREE.BoxGeometry(0.85, 0.85, 0.1),
+                                metalMat
+                            );
+                            plate.position.set(0, 0.98, 0);
+                            plate.castShadow = true;
+                            addOutline(plate);
+                            group.add(plate);
+                        } else if (obj.typeId === 'mickey-mouse') {
+                            const frameMat = new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.55, metalness: 0.45 });
+                            const bottomAnchor = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.12, 0.26), frameMat);
+                            bottomAnchor.position.set(0, 0.14, 0);
+                            bottomAnchor.castShadow = true;
+                            group.add(bottomAnchor);
+
+                            // Pivot a terra: Mickey Mouse oscilla rispetto al perno inferiore
+                            const swingPivot = new THREE.Group();
+                            swingPivot.position.set(0, 0.14, 0);
+
+                            const bottomPin = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.3, 12), postBlackMat);
+                            bottomPin.rotation.x = Math.PI / 2;
+                            bottomPin.position.set(0, 0, 0);
+                            swingPivot.add(bottomPin);
+
+                            const cross = new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.08, 0.1), postBlackMat);
+                            cross.position.set(0, 0.16, 0);
+                            swingPivot.add(cross);
+
+                            [-0.42, 0.42].forEach(px => {
+                                const arm = new THREE.Mesh(
+                                    new THREE.CylinderGeometry(0.032, 0.032, 1.55, 10),
+                                    postBlackMat
+                                );
+                                arm.position.set(px, 0.94, 0);
+                                arm.castShadow = true;
+                                swingPivot.add(arm);
+
+                                const disc = new THREE.Mesh(
+                                    new THREE.CylinderGeometry(0.36, 0.36, 0.1, 24),
+                                    metalMat
+                                );
+                                disc.rotation.x = Math.PI / 2;
+                                disc.position.set(px, 1.72, 0);
+                                disc.castShadow = true;
+                                addOutline(disc);
+                                swingPivot.add(disc);
+                            });
+
+                            group.add(swingPivot);
+                            swingingGroups.push({ pivot: swingPivot, phase: metalIdx * 0.9, amp: 0.18 });
+                        }
+
+                        group.rotation.y = -((obj.angle || 0) * Math.PI) / 180;
+
+                        const label = new THREE.Sprite(new THREE.SpriteMaterial({
+                            map: createLabelTexture(`P${metalIdx}`, 'rgba(3,105,161,0.92)', '#e0f2fe'),
+                            transparent: true
+                        }));
+                        label.position.set(0, 2.55, 0);
+                        label.scale.set(1.3, 0.52, 1);
+                        group.add(label);
+                    } else if (obj.typeId === 'bobber') {
+                        paperIdx += 1;
+                        const { w3, h3 } = getIpscDimensions3D(obj.typeId);
+
+                        const base = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.12, 0.78), standGreyMat);
+                        base.position.y = 0.06;
+                        base.castShadow = true;
+                        addOutline(base);
+                        group.add(base);
+
+                        const frameMat = new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.55, metalness: 0.45 });
+                        const bottomAnchor = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.12, 0.26), frameMat);
+                        bottomAnchor.position.set(0, 0.14, 0);
+                        bottomAnchor.castShadow = true;
+                        group.add(bottomAnchor);
+
+                        // Pivot a terra: lo Swinger/Bobber oscilla rispetto al perno inferiore
+                        const swingPivot = new THREE.Group();
+                        swingPivot.position.set(0, 0.14, 0);
+
+                        const bottomPin = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.3, 12), postBlackMat);
+                        bottomPin.rotation.x = Math.PI / 2;
+                        bottomPin.position.set(0, 0, 0);
+                        swingPivot.add(bottomPin);
+
+                        const rod = new THREE.Mesh(
+                            new THREE.CylinderGeometry(0.035, 0.035, 1.38, 10),
+                            new THREE.MeshStandardMaterial({ color: '#f59e0b', roughness: 0.4, metalness: 0.4 })
+                        );
+                        rod.position.set(0, 0.69, 0);
+                        rod.castShadow = true;
+                        swingPivot.add(rod);
+
+                        attachTargetPanel(swingPivot, obj, w3, h3, 1.38 + h3 * 0.42);
+                        group.add(swingPivot);
+                        swingingGroups.push({ pivot: swingPivot, phase: paperIdx * 1.15, amp: 0.22 });
+
+                        group.rotation.y = -((obj.angle || 0) * Math.PI) / 180;
+
+                        const label = new THREE.Sprite(new THREE.SpriteMaterial({
+                            map: createLabelTexture(`S${paperIdx}`, 'rgba(120,53,15,0.92)', '#fde68a'),
+                            transparent: true
+                        }));
+                        label.position.set(0, 2.82, 0);
+                        label.scale.set(1.3, 0.52, 1);
+                        group.add(label);
+                    } else {
+                        paperIdx += 1;
+                        const { w3, h3, isDouble } = getIpscDimensions3D(obj.typeId);
+
+                        const base = new THREE.Mesh(new THREE.BoxGeometry(isDouble ? w3 * 0.88 : 1.0, 0.12, 0.72), standGreyMat);
+                        base.position.y = 0.06;
+                        base.castShadow = true;
+                        addOutline(base);
+                        group.add(base);
+
+                        (isDouble ? [-w3 * 0.32, w3 * 0.32] : [-0.28, 0.28]).forEach(px => {
+                            const post = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.85, 0.09), postBlackMat);
+                            post.position.set(px, 0.48, 0);
+                            group.add(post);
+                        });
+
+                        attachTargetPanel(group, obj, w3, h3, 0.85 + h3 * 0.48);
+                        group.rotation.y = -((obj.angle || 0) * Math.PI) / 180;
+
+                        const label = new THREE.Sprite(new THREE.SpriteMaterial({
+                            map: createLabelTexture(`T${paperIdx}`, 'rgba(15,23,42,0.9)', '#fde68a'),
+                            transparent: true
+                        }));
+                        label.position.set(0, 0.92 + h3 + 0.35, 0);
+                        label.scale.set(1.3, 0.52, 1);
+                        group.add(label);
+                    }
+
+                    scene.add(group);
+                });
+
+                let dragging = false;
+                let prevX = 0, prevY = 0;
+                let rotY = 0, rotX = 0.62, dist = 34;
+
+                // Stato navigazione POV (Prima Persona)
+                let povMode = false;
+                let povYaw = 0;
+                let povPitch = 0;
+                const minEyeHeight = 0.6;
+                const maxEyeHeight = 6.5;
+                let eyeHeight = 1.65;
+                const povPos = new THREE.Vector3(0, eyeHeight, 10);
+                const keysPressed = new Set();
+
+                // Posiziona l'inizio del POV nel Box Partenza se presente
+                const startObj = state.objects.find(o => o.typeId === 'start-box');
+                if (startObj) {
+                    const sx = ((startObj.x + (startObj.w || 0) / 2 - STAGE_W / 2) / STAGE_W) * 40;
+                    const sz = ((startObj.y + (startObj.h || 0) / 2 - STAGE_H / 2) / STAGE_H) * 26;
+                    povPos.set(sx, eyeHeight, sz);
+                }
+
+                // Mirino centrale visibile solo in modalità POV
+                const crosshair = document.createElement('div');
+                crosshair.className = 'pointer-events-none absolute inset-0 flex items-center justify-center hidden';
+                crosshair.innerHTML = `<div class="w-5 h-5 rounded-full border-2 border-emerald-400/90 flex items-center justify-center">
+                    <div class="w-1 h-1 rounded-full bg-emerald-300"></div>
+                </div>`;
+                container3d.appendChild(crosshair);
+
+                // Controllo verticale (altezza visuale) per la modalità POV
+                const heightControl = document.createElement('div');
+                heightControl.className = 'hidden absolute right-4 top-1/2 -translate-y-1/2 z-20 bg-slate-900/90 border border-slate-700 rounded-xl px-2.5 py-3 flex flex-col items-center gap-2 shadow-xl';
+                heightControl.innerHTML = `
+                    <span class="text-[10px] font-bold uppercase tracking-wider text-emerald-300">Quota</span>
+                    <input id="pov-height-slider" type="range" min="${minEyeHeight}" max="${maxEyeHeight}" step="0.05" value="${eyeHeight}"
+                           class="h-36 accent-emerald-400 cursor-pointer" style="writing-mode: vertical-lr; direction: rtl;">
+                    <span id="pov-height-label" class="text-[11px] font-semibold text-slate-200 tabular-nums">${eyeHeight.toFixed(2)}m</span>
+                `;
+                container3d.appendChild(heightControl);
+                const povHeightSlider = heightControl.querySelector('#pov-height-slider');
+                const povHeightLabel = heightControl.querySelector('#pov-height-label');
+
+                const btnTogglePov = document.getElementById('btn-toggle-pov');
+                const hint3d = document.getElementById('hint-3d');
+
+                const setEyeHeight = (val) => {
+                    eyeHeight = Math.max(minEyeHeight, Math.min(maxEyeHeight, val));
+                    povPos.y = eyeHeight;
+                    if (povHeightSlider) povHeightSlider.value = String(eyeHeight);
+                    if (povHeightLabel) povHeightLabel.textContent = `${eyeHeight.toFixed(2)}m`;
+                };
+
+                const updateCam = () => {
+                    if (povMode) {
+                        camera.position.copy(povPos);
+                        const lookX = povPos.x - Math.sin(povYaw) * Math.cos(povPitch);
+                        const lookY = povPos.y + Math.sin(povPitch);
+                        const lookZ = povPos.z - Math.cos(povYaw) * Math.cos(povPitch);
+                        camera.lookAt(lookX, lookY, lookZ);
+                    } else {
+                        camera.position.x = dist * Math.sin(rotY) * Math.cos(rotX);
+                        camera.position.y = dist * Math.sin(rotX);
+                        camera.position.z = dist * Math.cos(rotY) * Math.cos(rotX);
+                        camera.lookAt(0, 1.1, -1.2);
+                    }
+                };
+                updateCam();
+
+                const onTogglePov = () => {
+                    povMode = !povMode;
+                    if (povMode) {
+                        btnTogglePov.textContent = 'Torna a Orbita 3D';
+                        btnTogglePov.classList.remove('bg-emerald-600', 'hover:bg-emerald-500');
+                        btnTogglePov.classList.add('bg-amber-600', 'hover:bg-amber-500');
+                        hint3d.textContent = 'POV: WASD/Frecce • Q/E o slider: quota • Trascina: guarda';
+                        crosshair.classList.remove('hidden');
+                        heightControl.classList.remove('hidden');
+                    } else {
+                        btnTogglePov.textContent = 'Modalità POV';
+                        btnTogglePov.classList.remove('bg-amber-600', 'hover:bg-amber-500');
+                        btnTogglePov.classList.add('bg-emerald-600', 'hover:bg-emerald-500');
+                        hint3d.textContent = 'Trascina per ruotare • Rotella per zoom';
+                        crosshair.classList.add('hidden');
+                        heightControl.classList.add('hidden');
+                    }
+                    updateCam();
+                };
+
+                const onHeightSliderInput = (e) => {
+                    setEyeHeight(parseFloat(e.target.value));
+                    if (povMode) updateCam();
+                };
+
+                const onMouseDown = e => { dragging = true; prevX = e.clientX; prevY = e.clientY; };
+                const onMouseUp = () => { dragging = false; };
+                const onMouseMove = e => {
+                    if (!dragging) return;
+                    const dx = e.clientX - prevX;
+                    const dy = e.clientY - prevY;
+                    prevX = e.clientX;
+                    prevY = e.clientY;
+                    if (povMode) {
+                        povYaw -= dx * 0.0045;
+                        povPitch = Math.max(-0.85, Math.min(0.85, povPitch - dy * 0.004));
+                    } else {
+                        rotY -= dx * 0.007;
+                        rotX = Math.max(0.18, Math.min(1.35, rotX + dy * 0.007));
+                    }
+                    updateCam();
+                };
+                const onWheel = e => {
+                    e.preventDefault();
+                    if (povMode) {
+                        const step = -e.deltaY * 0.015;
+                        povPos.x -= Math.sin(povYaw) * step;
+                        povPos.z -= Math.cos(povYaw) * step;
+                        povPos.x = Math.max(-21, Math.min(21, povPos.x));
+                        povPos.z = Math.max(-14, Math.min(14, povPos.z));
+                    } else {
+                        dist = Math.max(12, Math.min(62, dist + e.deltaY * 0.02));
+                    }
+                    updateCam();
+                };
+                const onKeyDown = e => {
+                    if (!povMode) return;
+                    const k = e.key.toLowerCase();
+                    if (['w', 'a', 's', 'd', 'q', 'e', 'pageup', 'pagedown', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) {
+                        keysPressed.add(k);
+                    }
+                };
+                const onKeyUp = e => {
+                    keysPressed.delete(e.key.toLowerCase());
+                };
+
+                const domEl = renderer3d.domElement;
+                btnTogglePov.addEventListener('click', onTogglePov);
+                povHeightSlider.addEventListener('input', onHeightSliderInput);
+                domEl.addEventListener('mousedown', onMouseDown);
+                window.addEventListener('mouseup', onMouseUp);
+                window.addEventListener('mousemove', onMouseMove);
+                window.addEventListener('keydown', onKeyDown);
+                window.addEventListener('keyup', onKeyUp);
+                domEl.addEventListener('wheel', onWheel, { passive: false });
+
+                // Reset pulsante quando si riapre la vista 3D
+                btnTogglePov.textContent = 'Modalità POV';
+                btnTogglePov.classList.remove('bg-amber-600', 'hover:bg-amber-500');
+                btnTogglePov.classList.add('bg-emerald-600', 'hover:bg-emerald-500');
+                hint3d.textContent = 'Trascina per ruotare • Rotella per zoom';
+                crosshair.classList.add('hidden');
+                heightControl.classList.add('hidden');
+
+                cleanup3dListeners = () => {
+                    btnTogglePov.removeEventListener('click', onTogglePov);
+                    povHeightSlider.removeEventListener('input', onHeightSliderInput);
+                    domEl.removeEventListener('mousedown', onMouseDown);
+                    window.removeEventListener('mouseup', onMouseUp);
+                    window.removeEventListener('mousemove', onMouseMove);
+                    window.removeEventListener('keydown', onKeyDown);
+                    window.removeEventListener('keyup', onKeyUp);
+                    domEl.removeEventListener('wheel', onWheel);
+                };
+
+                const loop = () => {
+                    animId3d = requestAnimationFrame(loop);
+                    const t = performance.now() * 0.0022;
+                    swingingGroups.forEach(item => {
+                        item.pivot.rotation.z = Math.sin(t + item.phase) * item.amp;
+                    });
+                    if (povMode && keysPressed.size > 0) {
+                        const moveSpeed = 0.22;
+                        const vertSpeed = 0.08;
+                        let forward = 0;
+                        let strafe = 0;
+                        let vertical = 0;
+                        if (keysPressed.has('w') || keysPressed.has('arrowup')) forward += moveSpeed;
+                        if (keysPressed.has('s') || keysPressed.has('arrowdown')) forward -= moveSpeed;
+                        if (keysPressed.has('a') || keysPressed.has('arrowleft')) strafe -= moveSpeed;
+                        if (keysPressed.has('d') || keysPressed.has('arrowright')) strafe += moveSpeed;
+                        if (keysPressed.has('e') || keysPressed.has('pageup')) vertical += vertSpeed;
+                        if (keysPressed.has('q') || keysPressed.has('pagedown')) vertical -= vertSpeed;
+
+                        if (forward !== 0 || strafe !== 0 || vertical !== 0) {
+                            povPos.x += (-Math.sin(povYaw) * forward) + (Math.cos(povYaw) * strafe);
+                            povPos.z += (-Math.cos(povYaw) * forward) - (Math.sin(povYaw) * strafe);
+                            povPos.x = Math.max(-21, Math.min(21, povPos.x));
+                            povPos.z = Math.max(-14, Math.min(14, povPos.z));
+                            if (vertical !== 0) {
+                                setEyeHeight(eyeHeight + vertical);
+                            }
+                            updateCam();
+                        }
+                    }
+                    renderer3d.render(scene, camera);
+                };
+                loop();
+            }
+
+            document.getElementById('btn-view-3d').addEventListener('click', open3DView);
+            document.getElementById('btn-close-3d').addEventListener('click', () => {
+                modal3d.classList.add('hidden');
+                if (animId3d) cancelAnimationFrame(animId3d);
+                if (cleanup3dListeners) {
+                    cleanup3dListeners();
+                    cleanup3dListeners = null;
+                }
+            });
+            document.getElementById('btn-export-3d-png').addEventListener('click', () => {
+                if (!renderer3d) return;
+                const a = document.createElement('a');
+                a.href = renderer3d.domElement.toDataURL('image/png');
+                a.download = 'ipsc-stage-3d.png';
+                a.click();
+            });
+
+            // Avvio iniziale
+            const scoresList = document.getElementById('scores-list');
+            const scoresData = [];
+
+            function calcHitFactor(row) {
+                const a = Number(row.a) || 0;
+                const c = Number(row.c) || 0;
+                const d = Number(row.d) || 0;
+                const ns = Number(row.ns) || 0;
+                const miss = Number(row.miss) || 0;
+                const t = Number(row.t) || 0;
+                if (t <= 0) return '0.0000';
+                const points = (a * 5) + (c * 3) + d - (ns * 10) - (miss * 10);
+                return (points / t).toFixed(4);
+            }
+
+            function renderScores() {
+                if (!scoresList) return;
+                scoresList.innerHTML = '';
+
+                scoresData.forEach((row, idx) => {
+                    const rowEl = document.createElement('div');
+                    rowEl.className = 'grid grid-cols-[repeat(6,1fr)_1.3fr_auto] gap-1 items-center bg-slate-800/75 border border-slate-700/70 rounded-md px-1.5 py-1';
+
+                    const hfSpan = document.createElement('span');
+                    hfSpan.className = 'text-[11px] font-bold text-sky-300 text-center tabular-nums';
+                    hfSpan.textContent = calcHitFactor(row);
+
+                    const fields = [
+                        { key: 'a', step: '1' },
+                        { key: 'c', step: '1' },
+                        { key: 'd', step: '1' },
+                        { key: 'ns', step: '1' },
+                        { key: 'miss', step: '1' },
+                        { key: 't', step: '0.01' }
+                    ];
+
+                    fields.forEach(f => {
+                        const inp = document.createElement('input');
+                        inp.type = 'number';
+                        inp.min = '0';
+                        inp.step = f.step;
+                        inp.value = row[f.key];
+                        inp.className = 'w-full bg-slate-900 border border-slate-700 focus:border-sky-400 rounded px-0.5 py-0.5 text-[11px] text-center text-slate-100 outline-none';
+                        inp.addEventListener('input', () => {
+                            row[f.key] = inp.value;
+                            hfSpan.textContent = calcHitFactor(row);
+                        });
+                        rowEl.appendChild(inp);
+                    });
+
+                    rowEl.appendChild(hfSpan);
+
+                    const delBtn = document.createElement('button');
+                    delBtn.type = 'button';
+                    delBtn.title = 'Rimuovi prova';
+                    delBtn.textContent = '×';
+                    delBtn.className = 'w-4 h-4 rounded hover:bg-rose-600/80 text-slate-400 hover:text-white text-xs leading-none flex items-center justify-center';
+                    delBtn.addEventListener('click', () => {
+                        scoresData.splice(idx, 1);
+                        renderScores();
+                    });
+                    rowEl.appendChild(delBtn);
+
+                    scoresList.appendChild(rowEl);
+                });
+            }
+
+            const addScoreBtn = document.getElementById('btn-add-score');
+            if (addScoreBtn) {
+                addScoreBtn.addEventListener('click', () => {
+                    scoresData.push({
+                        a: 0,
+                        c: 0,
+                        d: 0,
+                        ns: 0,
+                        miss: 0,
+                        t: 0
+                    });
+                    renderScores();
+                });
+            }
+
+            scoresData.push({ a: 0, c: 0, d: 0, ns: 0, miss: 0, t: 0 });
+            renderScores();
+
+            // Ridimensionamento orizzontale colonna Risultati Prove
+            const scoresSidebar = document.getElementById('scores-sidebar');
+            const scoresResizeHandle = document.getElementById('scores-resize-handle');
+            if (scoresSidebar && scoresResizeHandle) {
+                let isResizingScores = false;
+                let startX = 0;
+                let startWidth = 0;
+
+                const onScoresResizeMove = e => {
+                    if (!isResizingScores) return;
+                    const clientX = e.touches && e.touches[0] ? e.touches[0].clientX : e.clientX;
+                    const deltaX = startX - clientX;
+                    const maxW = Math.min(window.innerWidth * 0.9, 680);
+                    const newW = Math.max(260, Math.min(maxW, startWidth + deltaX));
+                    scoresSidebar.style.width = newW + 'px';
+                };
+
+                const onScoresResizeEnd = () => {
+                    if (!isResizingScores) return;
+                    isResizingScores = false;
+                    document.body.style.cursor = '';
+                };
+
+                const onScoresResizeStart = e => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    isResizingScores = true;
+                    startX = e.touches && e.touches[0] ? e.touches[0].clientX : e.clientX;
+                    startWidth = scoresSidebar.getBoundingClientRect().width;
+                    document.body.style.cursor = 'ew-resize';
+                };
+
+                scoresResizeHandle.addEventListener('mousedown', onScoresResizeStart);
+                scoresResizeHandle.addEventListener('touchstart', onScoresResizeStart, { passive: false });
+                window.addEventListener('mousemove', onScoresResizeMove);
+                window.addEventListener('touchmove', onScoresResizeMove, { passive: false });
+                window.addEventListener('mouseup', onScoresResizeEnd);
+                window.addEventListener('touchend', onScoresResizeEnd);
+            }
+
+            buildPalette();
+            setZoom(0.75);
+            loadPreset('short');
+        })();
+    </script>
+</body>
+</html>
