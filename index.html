@@ -124,6 +124,9 @@
             <span id="shot-counter" class="hidden md:inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/30">
                 0 Colpi
             </span>
+            <span id="path-time-counter" title="Tempo totale percorso (Mov + Pausa)" class="hidden md:inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 tabular-nums">
+                0.0 s
+            </span>
         </div>
 
         <div class="flex items-center gap-1.5 flex-wrap justify-end">
@@ -152,6 +155,9 @@
             </button>
             <button id="btn-save-json" type="button" class="px-2.5 py-1.5 rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-medium text-slate-200">
                 Salva
+            </button>
+            <button id="btn-save-as-json" type="button" class="px-2.5 py-1.5 rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-medium text-slate-200">
+                Salva come...
             </button>
             <button id="btn-load-json" type="button" class="px-2.5 py-1.5 rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-medium text-slate-200">
                 Carica
@@ -198,6 +204,26 @@
                 <span id="sel-name" class="font-semibold text-sky-300 pr-1">Oggetto</span>
                 <button id="sel-rotate-left" type="button" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200">-15°</button>
                 <button id="sel-rotate-right" type="button" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200">+15°</button>
+                <div id="sel-time-controls" class="hidden flex items-center gap-1.5 px-1.5 py-0.5 rounded bg-slate-800/80 border border-slate-700">
+                    <label class="flex items-center gap-1 text-[11px] text-amber-300" title="Tempo di spostamento (s)">
+                        <span>Mov</span>
+                        <input id="sel-move-time" type="number" min="0.1" max="30" step="0.1" value="1.5"
+                               class="w-12 bg-slate-900 border border-slate-600 rounded px-1 py-0.5 text-slate-100 text-center outline-none">
+                        <span>s</span>
+                    </label>
+                    <label class="flex items-center gap-1 text-[11px] text-emerald-300" title="Tempo di pausa (s)">
+                        <span>Pausa</span>
+                        <input id="sel-pause-time" type="number" min="0" max="30" step="0.1" value="0.8"
+                               class="w-12 bg-slate-900 border border-slate-600 rounded px-1 py-0.5 text-slate-100 text-center outline-none">
+                        <span>s</span>
+                    </label>
+                    <label class="flex items-center gap-1 text-[11px] text-sky-300" title="Angolo linea di mira rispetto alla direzione di spostamento">
+                        <span>Mira</span>
+                        <input id="sel-aim-angle" type="number" min="-180" max="180" step="5" value="0"
+                               class="w-14 bg-slate-900 border border-slate-600 rounded px-1 py-0.5 text-slate-100 text-center outline-none">
+                        <span>°</span>
+                    </label>
+                </div>
                 <button id="sel-link-bobber" type="button" class="px-2.5 py-1 rounded bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-amber-300 font-medium">
                     Link
                 </button>
@@ -275,6 +301,9 @@
                 <span id="hint-3d" class="text-xs text-slate-400">Trascina per ruotare • Rotella per zoom</span>
             </div>
             <div class="flex items-center gap-2">
+                <button id="btn-simulate-path" type="button" class="px-3 py-1 rounded bg-sky-600 hover:bg-sky-500 text-xs font-semibold text-white">
+                    Simula Percorso
+                </button>
                 <button id="btn-toggle-pov" type="button" class="px-3 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white">
                     Modalità POV
                 </button>
@@ -287,6 +316,16 @@
             </div>
         </div>
         <div id="container-3d" class="flex-1 relative cursor-grab active:cursor-grabbing"></div>
+        <!-- Avviso di partenza a schermo (sostituisce la voce) -->
+        <div id="sim-ready-banner" class="hidden pointer-events-none absolute top-28 left-1/2 -translate-x-1/2 z-30 bg-slate-950/92 border-2 border-amber-400/80 rounded-2xl px-7 py-3 shadow-2xl text-center backdrop-blur-sm">
+            <div id="sim-ready-text" class="text-2xl sm:text-3xl font-extrabold tracking-widest uppercase text-amber-300">ARE YOU READY</div>
+        </div>
+        <!-- Timer di simulazione in alto -->
+        <div id="sim-timer-hud" class="hidden pointer-events-none absolute top-16 left-1/2 -translate-x-1/2 z-30 bg-slate-900/90 border border-sky-400/50 rounded-xl px-4 py-1.5 shadow-2xl flex items-center gap-2.5 backdrop-blur-sm">
+            <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+            <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Tempo</span>
+            <span id="sim-timer-value" class="text-lg font-mono font-bold text-sky-300 tabular-nums">0.00 s</span>
+        </div>
     </div>
 
     <!-- Toast notifiche -->
@@ -549,12 +588,29 @@
                             shots: 0,
                             w: 110, h: 110,
                             svg: `<svg viewBox="0 0 110 110" class="w-full h-full">
-                                <rect x="4" y="4" width="102" height="102" fill="rgba(34,197,94,0.12)" stroke="#22c55e" stroke-width="3.5" stroke-dasharray="8 5"/>
-                                <text x="55" y="60" font-size="12" font-weight="bold" text-anchor="middle" fill="#4ade80">START</text>
+                                <rect x="4" y="4" width="102" height="102" fill="rgba(255,255,255,0.12)" stroke="#ffffff" stroke-width="3.5" stroke-dasharray="8 5"/>
+                                <g fill="#ffffff" opacity="0.98">
+                                    <!-- Impronta scarpa sinistra -->
+                                    <g transform="translate(38,56) rotate(-10)">
+                                        <path d="M-11,-8 C-11,-28 -4,-34 2,-34 C9,-34 12,-24 11,-8 C10,1 6,5 0,5 C-6,5 -10,1 -11,-8 Z"/>
+                                        <path d="M-8,10 L8,10 C9,18 6,25 0,25 C-6,25 -9,18 -8,10 Z"/>
+                                        <line x1="-8" y1="-22" x2="8" y2="-22" stroke="#0f172a" stroke-width="1.6" stroke-linecap="round"/>
+                                        <line x1="-9" y1="-15" x2="9" y2="-15" stroke="#0f172a" stroke-width="1.6" stroke-linecap="round"/>
+                                        <line x1="-8" y1="-8" x2="8" y2="-8" stroke="#0f172a" stroke-width="1.6" stroke-linecap="round"/>
+                                    </g>
+                                    <!-- Impronta scarpa destra -->
+                                    <g transform="translate(72,48) rotate(10) scale(-1,1)">
+                                        <path d="M-11,-8 C-11,-28 -4,-34 2,-34 C9,-34 12,-24 11,-8 C10,1 6,5 0,5 C-6,5 -10,1 -11,-8 Z"/>
+                                        <path d="M-8,10 L8,10 C9,18 6,25 0,25 C-6,25 -9,18 -8,10 Z"/>
+                                        <line x1="-8" y1="-22" x2="8" y2="-22" stroke="#0f172a" stroke-width="1.6" stroke-linecap="round"/>
+                                        <line x1="-9" y1="-15" x2="9" y2="-15" stroke="#0f172a" stroke-width="1.6" stroke-linecap="round"/>
+                                        <line x1="-8" y1="-8" x2="8" y2="-8" stroke="#0f172a" stroke-width="1.6" stroke-linecap="round"/>
+                                    </g>
+                                </g>
                             </svg>`
                         },
                         { id: 'link-cable', name: 'Link / Cavo', shots: 0, w: 160, h: 10, linear: true, color: '#38bdf8', stroke: '#0284c7' },
-                        { id: 'ruler-line', name: 'Righello (m)', shots: 0, w: 200, h: 14, linear: true, isRuler: true, color: '#f59e0b', stroke: '#b45309' }
+                        { id: 'ruler-line', name: 'Freccia / Percorso (m)', shots: 0, w: 200, h: 14, linear: true, isRuler: true, moveTime: 1.5, pauseTime: 0.8, aimAngle: 0, color: '#f59e0b', stroke: '#b45309' }
                     ]
                 }
             ];
@@ -568,6 +624,7 @@
                 selectedUid: null,
                 linkSourceUid: null,
                 scaleMetersPerMajor: 2,
+                povEyeHeight: 1.65,
                 zoom: 0.75,
                 snap: true,
                 history: []
@@ -580,6 +637,7 @@
             const paletteContainer = document.getElementById('palette-container');
             const selectionToolbar = document.getElementById('selection-toolbar');
             const shotCounter = document.getElementById('shot-counter');
+            const pathTimeCounter = document.getElementById('path-time-counter');
             const scaleInput = document.getElementById('scale-meters');
             const scaleLegendText = document.getElementById('scale-legend-text');
             const zoomLabel = document.getElementById('zoom-label');
@@ -652,6 +710,9 @@
                     resizableHeight: !!def.resizableHeight,
                     tableProp: def.tableProp || extra.tableProp || null,
                     isRuler: !!def.isRuler,
+                    moveTime: extra.moveTime !== undefined ? extra.moveTime : (def.moveTime !== undefined ? def.moveTime : 1.5),
+                    pauseTime: extra.pauseTime !== undefined ? extra.pauseTime : (def.pauseTime !== undefined ? def.pauseTime : 0.8),
+                    aimAngle: extra.aimAngle !== undefined ? extra.aimAngle : (def.aimAngle !== undefined ? def.aimAngle : 0),
                     length: extra.length || def.w,
                     color: def.color,
                     stroke: def.stroke,
@@ -742,9 +803,15 @@
             function renderObjects() {
                 objectsLayer.innerHTML = '';
                 let totalShots = 0;
+                let totalPathSeconds = 0;
 
                 state.objects.forEach(obj => {
                     totalShots += Number(obj.shots || 0);
+                    if (obj.isRuler || obj.typeId === 'ruler-line') {
+                        const mov = Math.max(0.1, Number(obj.moveTime) || 1.5);
+                        const pause = Math.max(0, Number(obj.pauseTime) || 0);
+                        totalPathSeconds += mov + pause;
+                    }
                     const el = document.createElement('div');
                     el.className = 'stage-obj';
                     el.dataset.uid = obj.uid;
@@ -797,11 +864,55 @@
 
                         if (obj.isRuler) {
                             const meters = pxToMeters(len).toFixed(2);
-                            const badge = document.createElement('span');
-                            badge.className = 'px-1.5 py-0.5 rounded bg-slate-950/90 text-amber-300 border border-amber-400/60 text-[11px] font-bold whitespace-nowrap pointer-events-none';
-                            badge.style.transform = `rotate(${-deg}deg)`;
-                            badge.textContent = `${meters} m`;
-                            bar.appendChild(badge);
+                            bar.style.background = 'linear-gradient(90deg, rgba(245,158,11,0.25) 0%, #f59e0b 100%)';
+                            bar.style.border = 'none';
+                            bar.style.height = '6px';
+                            bar.style.overflow = 'visible';
+
+                            const arrowHead = document.createElement('div');
+                            arrowHead.style.position = 'absolute';
+                            arrowHead.style.right = '-2px';
+                            arrowHead.style.top = '50%';
+                            arrowHead.style.transform = 'translateY(-50%)';
+                            arrowHead.style.width = '0';
+                            arrowHead.style.height = '0';
+                            // Piccola linea di mira 2D sulla punta della freccia, orientabile manualmente
+                            const aimDeg = Number(obj.aimAngle || 0);
+                            const aimIndicator = document.createElement('div');
+                            aimIndicator.className = 'aim-indicator';
+                            aimIndicator.style.position = 'absolute';
+                            aimIndicator.style.left = 'calc(100% - 2px)';
+                            aimIndicator.style.top = '50%';
+                            aimIndicator.style.width = '40px';
+                            aimIndicator.style.height = '3px';
+                            aimIndicator.style.backgroundColor = '#38bdf8';
+                            aimIndicator.style.transformOrigin = '0 50%';
+                            aimIndicator.style.transform = `translateY(-50%) rotate(${aimDeg}deg)`;
+                            aimIndicator.style.borderRadius = '2px';
+                            aimIndicator.style.boxShadow = '0 0 6px rgba(56,189,248,0.85)';
+                            aimIndicator.style.pointerEvents = 'none';
+                            aimIndicator.style.zIndex = '25';
+
+                            const aimDot = document.createElement('div');
+                            aimDot.className = 'aim-handle';
+                            aimDot.title = 'Trascina per orientare la mira';
+                            aimDot.style.position = 'absolute';
+                            aimDot.style.right = '-7px';
+                            aimDot.style.top = '50%';
+                            aimDot.style.transform = 'translateY(-50%)';
+                            aimDot.style.width = '14px';
+                            aimDot.style.height = '14px';
+                            aimDot.style.borderRadius = '9999px';
+                            aimDot.style.backgroundColor = '#e0f2fe';
+                            aimDot.style.border = '2px solid #0284c7';
+                            aimDot.style.boxShadow = '0 0 0 2px rgba(56,189,248,0.45)';
+                            aimDot.style.cursor = 'grab';
+                            aimDot.style.pointerEvents = 'auto';
+                            aimDot.style.touchAction = 'none';
+                            aimDot.addEventListener('mousedown', e => startAimDrag(e, obj));
+                            aimDot.addEventListener('touchstart', e => startAimDrag(e, obj), { passive: false });
+                            aimIndicator.appendChild(aimDot);
+                            bar.appendChild(aimIndicator);
                         }
                         el.appendChild(bar);
 
@@ -845,11 +956,11 @@
                     }
 
                     el.addEventListener('mousedown', e => {
-                        if (e.target.classList.contains('endpoint-handle') || e.target.classList.contains('height-handle')) return;
+                        if (e.target.classList.contains('endpoint-handle') || e.target.classList.contains('height-handle') || e.target.classList.contains('aim-handle')) return;
                         handleObjectPointerDown(e, obj);
                     });
                     el.addEventListener('touchstart', e => {
-                        if (e.target.classList.contains('endpoint-handle') || e.target.classList.contains('height-handle')) return;
+                        if (e.target.classList.contains('endpoint-handle') || e.target.classList.contains('height-handle') || e.target.classList.contains('aim-handle')) return;
                         handleObjectPointerDown(e, obj);
                     }, { passive: false });
 
@@ -867,6 +978,14 @@
                 });
 
                 shotCounter.textContent = `${totalShots} Colpi`;
+                if (pathTimeCounter) {
+                    pathTimeCounter.textContent = `${totalPathSeconds.toFixed(1)} s`;
+                }
+            }
+
+            function renderScaleLegend() {
+                const val = Number(state.scaleMetersPerMajor || 2).toFixed(1);
+                scaleLegendText.textContent = `1□ = ${val} m`;
             }
 
             function renderSelectionToolbar() {
@@ -875,13 +994,24 @@
                     selectionToolbar.classList.add('hidden');
                     return;
                 }
-                selectionToolbar.classList.remove('hidden');
-                document.getElementById('sel-name').textContent = obj.name;
-            }
 
-            function renderScaleLegend() {
-                const val = Number(state.scaleMetersPerMajor || 2).toFixed(1);
-                scaleLegendText.textContent = `1□ = ${val} m`;
+                selectionToolbar.classList.remove('hidden');
+                const selName = document.getElementById('sel-name');
+                if (selName) selName.textContent = obj.name || 'Oggetto';
+
+                const timeControls = document.getElementById('sel-time-controls');
+                const isPathArrow = !!(obj.isRuler || obj.typeId === 'ruler-line');
+                if (timeControls) {
+                    timeControls.classList.toggle('hidden', !isPathArrow);
+                    if (isPathArrow) {
+                        const moveInp = document.getElementById('sel-move-time');
+                        const pauseInp = document.getElementById('sel-pause-time');
+                        const aimInp = document.getElementById('sel-aim-angle');
+                        if (moveInp) moveInp.value = obj.moveTime !== undefined ? obj.moveTime : 1.5;
+                        if (pauseInp) pauseInp.value = obj.pauseTime !== undefined ? obj.pauseTime : 0.8;
+                        if (aimInp) aimInp.value = obj.aimAngle !== undefined ? obj.aimAngle : 0;
+                    }
+                }
             }
 
             function renderAll() {
@@ -968,6 +1098,21 @@
                 };
             }
 
+            function startAimDrag(e, obj) {
+                e.stopPropagation();
+                e.preventDefault();
+                pushHistory();
+                state.selectedUid = obj.uid;
+                const len = obj.length || obj.w || 120;
+                const ang = obj.angle || 0;
+                dragSession = {
+                    mode: 'aim',
+                    obj,
+                    pivotX: obj.x + Math.cos(ang) * len,
+                    pivotY: obj.y + Math.sin(ang) * len
+                };
+            }
+
             window.addEventListener('mousemove', e => {
                 if (!dragSession) return;
                 const pt = getPointerStageCoords(e);
@@ -1003,6 +1148,17 @@
                 } else if (dragSession.mode === 'height') {
                     const delta = dragSession.startY - pt.y;
                     obj.h = Math.max(16, Math.min(180, dragSession.origH + delta * 2));
+                } else if (dragSession.mode === 'aim') {
+                    const dx = pt.x - dragSession.pivotX;
+                    const dy = pt.y - dragSession.pivotY;
+                    const worldAngle = Math.atan2(dy, dx);
+                    let relDeg = ((worldAngle - (obj.angle || 0)) * 180) / Math.PI;
+                    while (relDeg > 180) relDeg -= 360;
+                    while (relDeg < -180) relDeg += 360;
+                    if (e.shiftKey) {
+                        relDeg = Math.round(relDeg / 15) * 15;
+                    }
+                    obj.aimAngle = Math.round(relDeg);
                 }
                 renderAll();
             });
@@ -1015,6 +1171,15 @@
                 if (dragSession.mode === 'move') {
                     obj.x = snapVal(dragSession.origX + (pt.x - dragSession.startX));
                     obj.y = snapVal(dragSession.origY + (pt.y - dragSession.startY));
+                    renderAll();
+                } else if (dragSession.mode === 'aim') {
+                    const dx = pt.x - dragSession.pivotX;
+                    const dy = pt.y - dragSession.pivotY;
+                    const worldAngle = Math.atan2(dy, dx);
+                    let relDeg = ((worldAngle - (obj.angle || 0)) * 180) / Math.PI;
+                    while (relDeg > 180) relDeg -= 360;
+                    while (relDeg < -180) relDeg += 360;
+                    obj.aimAngle = Math.round(relDeg);
                     renderAll();
                 }
             }, { passive: false });
@@ -1051,6 +1216,27 @@
                 pushHistory();
                 obj.angle = obj.linear ? (obj.angle || 0) + Math.PI / 12 : (obj.angle || 0) + 15;
                 renderAll();
+            });
+            document.getElementById('sel-move-time').addEventListener('input', e => {
+                const obj = state.objects.find(o => o.uid === state.selectedUid);
+                if (!obj) return;
+                const val = parseFloat(e.target.value);
+                obj.moveTime = isNaN(val) || val < 0.1 ? 0.1 : val;
+                renderObjects();
+            });
+            document.getElementById('sel-pause-time').addEventListener('input', e => {
+                const obj = state.objects.find(o => o.uid === state.selectedUid);
+                if (!obj) return;
+                const val = parseFloat(e.target.value);
+                obj.pauseTime = isNaN(val) || val < 0 ? 0 : val;
+                renderObjects();
+            });
+            document.getElementById('sel-aim-angle').addEventListener('input', e => {
+                const obj = state.objects.find(o => o.uid === state.selectedUid);
+                if (!obj) return;
+                const val = parseFloat(e.target.value);
+                obj.aimAngle = isNaN(val) ? 0 : Math.max(-180, Math.min(180, val));
+                renderObjects();
             });
             document.getElementById('sel-link-bobber').addEventListener('click', () => {
                 if (!state.selectedUid) return;
@@ -1132,65 +1318,228 @@
                 showToast('Stage svuotato');
             });
 
-            document.getElementById('btn-save-json').addEventListener('click', () => {
-                const payload = {
-                    title: document.getElementById('stage-title').value,
-                    scaleMetersPerMajor: state.scaleMetersPerMajor,
-                    objects: state.objects,
-                    links: state.links,
-                    scores: scoresData
-                };
-                const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+            let currentFileHandle = null;
+            let currentFileName = 'ipsc-stage.json';
+            const AUTO_SAVE_STORAGE_KEY = 'ipsc_stage_builder_autosave_v1';
+
+            function downloadJsonFallback(jsonStr, filename) {
+                const blob = new Blob([jsonStr], { type: 'application/json' });
                 const url = URL.createObjectURL(blob);
                 const a = document.createElement('a');
                 a.href = url;
-                a.download = 'ipsc-stage.json';
+                a.download = filename || 'ipsc-stage.json';
+                document.body.appendChild(a);
                 a.click();
+                document.body.removeChild(a);
                 URL.revokeObjectURL(url);
-                showToast('Progetto e prove salvati in JSON');
+            }
+
+            function applyLoadedJsonData(text) {
+                try {
+                    const data = JSON.parse(String(text || '{}'));
+                    pushHistory();
+                    if (data.title) {
+                        document.getElementById('stage-title').value = data.title;
+                    }
+                    if (data.scaleMetersPerMajor !== undefined) {
+                        const s = Number(data.scaleMetersPerMajor);
+                        if (!isNaN(s) && s > 0) {
+                            state.scaleMetersPerMajor = s;
+                            scaleInput.value = s;
+                        }
+                    }
+                    if (data.povEyeHeight !== undefined) {
+                        const h = Number(data.povEyeHeight);
+                        if (!isNaN(h) && h >= 0.6 && h <= 6.5) {
+                            state.povEyeHeight = h;
+                        }
+                    }
+                    state.objects = Array.isArray(data.objects) ? data.objects : [];
+                    state.links = Array.isArray(data.links) ? data.links : [];
+
+                    // Ripristina le linee di mira salvate esplicitamente (se presenti), sincronizzando aimAngle sulle frecce
+                    if (Array.isArray(data.aimLines)) {
+                        const aimByUid = new Map(
+                            data.aimLines
+                                .filter(item => item && item.uid)
+                                .map(item => {
+                                    const rawAngle = item.aimAngleDeg !== undefined ? item.aimAngleDeg : item.aimAngle;
+                                    return [item.uid, Number(rawAngle) || 0];
+                                })
+                        );
+                        state.objects.forEach(obj => {
+                            if (obj.isRuler || obj.typeId === 'ruler-line') {
+                                if (aimByUid.has(obj.uid)) {
+                                    obj.aimAngle = aimByUid.get(obj.uid);
+                                } else if (obj.aimAngle === undefined) {
+                                    obj.aimAngle = 0;
+                                }
+                            }
+                        });
+                    }
+
+                    state.selectedUid = null;
+                    state.linkSourceUid = null;
+
+                    if (Array.isArray(data.scores)) {
+                        scoresData.length = 0;
+                        data.scores.forEach(row => {
+                            scoresData.push({
+                                a: row.a ?? 0,
+                                c: row.c ?? 0,
+                                d: row.d ?? 0,
+                                ns: row.ns ?? 0,
+                                miss: row.miss ?? 0,
+                                t: row.t ?? 0
+                            });
+                        });
+                        renderScores();
+                    }
+
+                    renderAll();
+                    showToast(`Caricato ${currentFileName}`);
+                } catch (err) {
+                    console.error('Errore nel parsing JSON:', err);
+                    showToast('Errore: file JSON non valido');
+                }
+            }
+
+            function buildSavePayload() {
+                const aimLines = state.objects
+                    .filter(obj => obj.isRuler || obj.typeId === 'ruler-line')
+                    .map(obj => {
+                        const aimAngleDeg = Number(obj.aimAngle || 0);
+                        return {
+                            uid: obj.uid,
+                            arrowX: obj.x,
+                            arrowY: obj.y,
+                            arrowAngle: obj.angle || 0,
+                            arrowLength: obj.length || obj.w || 120,
+                            aimAngle: aimAngleDeg,
+                            aimAngleDeg
+                        };
+                    });
+
+                return JSON.stringify({
+                    title: document.getElementById('stage-title').value,
+                    scaleMetersPerMajor: state.scaleMetersPerMajor,
+                    povEyeHeight: state.povEyeHeight,
+                    objects: state.objects,
+                    links: state.links,
+                    aimLines,
+                    scores: scoresData
+                }, null, 2);
+            }
+
+            function saveToLocalStorage(jsonStr) {
+                try {
+                    localStorage.setItem(AUTO_SAVE_STORAGE_KEY, jsonStr);
+                    return true;
+                } catch (err) {
+                    console.warn('localStorage non disponibile:', err);
+                    return false;
+                }
+            }
+
+            async function saveJsonAs() {
+                const jsonStr = buildSavePayload();
+                if (window.showSaveFilePicker) {
+                    try {
+                        const handle = await window.showSaveFilePicker({
+                            suggestedName: currentFileName || 'ipsc-stage.json',
+                            types: [{ description: 'JSON Stage', accept: { 'application/json': ['.json'] } }]
+                        });
+                        const writable = await handle.createWritable();
+                        await writable.write(jsonStr);
+                        await writable.close();
+                        currentFileHandle = handle;
+                        currentFileName = handle.name || currentFileName;
+                        showToast(`Salvato come ${currentFileName}`);
+                    } catch (err) {
+                        if (err && err.name !== 'AbortError') {
+                            downloadJsonFallback(jsonStr, currentFileName);
+                            showToast('Progetto e prove salvati in JSON');
+                        }
+                    }
+                } else {
+                    const name = prompt('Nome del file JSON:', currentFileName || 'ipsc-stage.json');
+                    if (name === null) return;
+                    const cleanName = (name.trim() || 'ipsc-stage.json').replace(/(\.json)?$/i, '.json');
+                    currentFileName = cleanName;
+                    downloadJsonFallback(jsonStr, cleanName);
+                    showToast(`Salvato come ${cleanName}`);
+                }
+            }
+
+            document.getElementById('btn-save-json').addEventListener('click', async () => {
+                const jsonStr = buildSavePayload();
+                const savedLocal = saveToLocalStorage(jsonStr);
+
+                if (currentFileHandle && currentFileHandle.createWritable) {
+                    try {
+                        if (currentFileHandle.queryPermission && currentFileHandle.requestPermission) {
+                            let perm = await currentFileHandle.queryPermission({ mode: 'readwrite' });
+                            if (perm !== 'granted') {
+                                perm = await currentFileHandle.requestPermission({ mode: 'readwrite' });
+                            }
+                            if (perm === 'granted') {
+                                const writable = await currentFileHandle.createWritable();
+                                await writable.write(jsonStr);
+                                await writable.close();
+                                showToast(`Sovrascritto ${currentFileName}`);
+                                return;
+                            }
+                        } else {
+                            const writable = await currentFileHandle.createWritable();
+                            await writable.write(jsonStr);
+                            await writable.close();
+                            showToast(`Sovrascritto ${currentFileName}`);
+                            return;
+                        }
+                    } catch (err) {
+                        if (err && err.name === 'AbortError') return;
+                        console.warn('Sovrascrittura diretta fallita:', err);
+                    }
+                }
+
+                if (savedLocal) {
+                    showToast(`Salvato localmente (${currentFileName}). Usa "Salva come..." per esportare su file.`);
+                } else {
+                    downloadJsonFallback(jsonStr, currentFileName);
+                    showToast(`Download avviato (${currentFileName})`);
+                }
             });
 
+            document.getElementById('btn-save-as-json').addEventListener('click', saveJsonAs);
+
             const jsonFileInput = document.getElementById('json-file-input');
-            document.getElementById('btn-load-json').addEventListener('click', () => jsonFileInput.click());
+            document.getElementById('btn-load-json').addEventListener('click', async () => {
+                if (window.showOpenFilePicker) {
+                    try {
+                        const [handle] = await window.showOpenFilePicker({
+                            multiple: false,
+                            types: [{ description: 'JSON Stage', accept: { 'application/json': ['.json'] } }]
+                        });
+                        const file = await handle.getFile();
+                        const text = await file.text();
+                        currentFileHandle = handle;
+                        currentFileName = handle.name || file.name || 'ipsc-stage.json';
+                        applyLoadedJsonData(text);
+                        return;
+                    } catch (err) {
+                        if (err && err.name === 'AbortError') return;
+                        console.warn('showOpenFilePicker non disponibile o bloccato:', err);
+                    }
+                }
+                jsonFileInput.click();
+            });
             jsonFileInput.addEventListener('change', e => {
                 const file = e.target.files && e.target.files[0];
                 if (!file) return;
+                currentFileHandle = null;
+                currentFileName = file.name || 'ipsc-stage.json';
                 const reader = new FileReader();
-                reader.onload = () => {
-                    try {
-                        const data = JSON.parse(String(reader.result || '{}'));
-                        pushHistory();
-                        if (data.title) document.getElementById('stage-title').value = data.title;
-                        if (data.scaleMetersPerMajor) {
-                            state.scaleMetersPerMajor = Number(data.scaleMetersPerMajor) || 2;
-                            scaleInput.value = state.scaleMetersPerMajor;
-                        }
-                        state.objects = Array.isArray(data.objects) ? data.objects : [];
-                        state.links = Array.isArray(data.links) ? data.links : [];
-                        if (Array.isArray(data.scores)) {
-                            scoresData.length = 0;
-                            data.scores.forEach(s => {
-                                scoresData.push({
-                                    a: s.a ?? 0,
-                                    c: s.c ?? 0,
-                                    d: s.d ?? 0,
-                                    ns: s.ns ?? 0,
-                                    miss: s.miss ?? 0,
-                                    t: s.t ?? 0
-                                });
-                            });
-                            if (scoresData.length === 0) {
-                                scoresData.push({ a: 0, c: 0, d: 0, ns: 0, miss: 0, t: 0 });
-                            }
-                            renderScores();
-                        }
-                        state.selectedUid = null;
-                        renderAll();
-                        showToast('Progetto caricato');
-                    } catch {
-                        showToast('File JSON non valido');
-                    }
-                };
+                reader.onload = () => applyLoadedJsonData(reader.result);
                 reader.readAsText(file);
                 jsonFileInput.value = '';
             });
@@ -1299,7 +1648,8 @@
                 ctx.fillRect(24, 20, 420, 46);
                 ctx.fillStyle = '#f8fafc';
                 ctx.font = 'bold 20px Inter, sans-serif';
-                ctx.fillText(`${title}  (${shotCounter.textContent})`, 38, 50);
+                const pathTimeLabel = pathTimeCounter ? pathTimeCounter.textContent : '0.0 s';
+                ctx.fillText(`${title}  (${shotCounter.textContent} • ${pathTimeLabel})`, 38, 50);
 
                 ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
                 ctx.fillRect(24, STAGE_H - 68, 220, 44);
@@ -1548,124 +1898,145 @@
                         const mat = new THREE.MeshStandardMaterial({
                             color: tintHex,
                             roughness: isNoShootOverlay ? 0.65 : 0.85,
-                            metalness: 0.04,
-                            side: THREE.DoubleSide
+                            metalness: 0.04
                         });
-                        const mesh = new THREE.Mesh(geom, mat);
-                        mesh.castShadow = true;
-                        mesh.receiveShadow = true;
 
-                        const edges = new THREE.EdgesGeometry(geom);
-                        mesh.add(new THREE.LineSegments(
-                            edges,
-                            new THREE.LineBasicMaterial({ color: isNoShootOverlay ? 0xdc2626 : 0x3f2612 })
-                        ));
+                        const mesh = new THREE.Mesh(geom, mat);
+                        mesh.castShadow = !isNoShootOverlay;
+                        mesh.receiveShadow = !isNoShootOverlay;
+                        addOutline(mesh, isNoShootOverlay ? 0x991b1b : 0x2c1a0e);
                         cardGroup.add(mesh);
 
-                        // Faccia sagomata con ShapeGeometry (UV sempre valide, zero z-fighting)
                         if (tex && !isNoShootOverlay) {
-                            const faceShape = createIpscShape(cw * 0.96, ch * 0.96);
-                            const faceGeom = new THREE.ShapeGeometry(faceShape);
-                            const pos = faceGeom.attributes.position;
-                            const uv = faceGeom.attributes.uv;
-                            for (let i = 0; i < pos.count; i++) {
-                                uv.setXY(
-                                    i,
-                                    (pos.getX(i) + cw * 0.48) / (cw * 0.96),
-                                    (pos.getY(i) + ch * 0.48) / (ch * 0.96)
-                                );
-                            }
-                            uv.needsUpdate = true;
+                            const frontPlane = new THREE.Mesh(
+                                new THREE.PlaneGeometry(cw * 0.94, ch * 0.94),
+                                new THREE.MeshBasicMaterial({ map: tex, transparent: true })
+                            );
+                            frontPlane.position.z = depth / 2 + 0.01;
+                            cardGroup.add(frontPlane);
+                        }
 
-                            const faceMat = new THREE.MeshStandardMaterial({
-                                map: tex,
-                                side: THREE.DoubleSide,
-                                roughness: 0.8
-                            });
-                            const frontFace = new THREE.Mesh(faceGeom, faceMat);
-                            frontFace.position.z = depth * 0.5 + 0.008;
-                            cardGroup.add(frontFace);
-
-                            const backFace = new THREE.Mesh(faceGeom, faceMat);
-                            backFace.rotation.y = Math.PI;
-                            backFace.position.z = -depth * 0.5 - 0.008;
-                            cardGroup.add(backFace);
-                        } else if (isNoShootOverlay) {
-                            // X rossa tipica del No-Shoot su entrambi i lati
-                            const barMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.5, side: THREE.DoubleSide });
-                            [-1, 1].forEach(side => {
-                                const zPos = side * (depth * 0.5 + 0.012);
-                                const b1 = new THREE.Mesh(new THREE.BoxGeometry(cw * 0.56, 0.06, 0.02), barMat);
-                                b1.rotation.z = Math.PI / 4;
-                                b1.position.z = zPos;
-                                const b2 = b1.clone();
-                                b2.rotation.z = -Math.PI / 4;
-                                cardGroup.add(b1, b2);
-                            });
+                        if (isNoShootOverlay) {
+                            const crossMat = new THREE.MeshBasicMaterial({ color: 0xdc2626 });
+                            const bar1 = new THREE.Mesh(new THREE.BoxGeometry(cw * 0.72, 0.07, 0.02), crossMat);
+                            bar1.rotation.z = Math.PI / 4;
+                            bar1.position.z = depth / 2 + 0.015;
+                            const bar2 = new THREE.Mesh(new THREE.BoxGeometry(cw * 0.72, 0.07, 0.02), crossMat);
+                            bar2.rotation.z = -Math.PI / 4;
+                            bar2.position.z = depth / 2 + 0.015;
+                            cardGroup.add(bar1, bar2);
                         }
 
                         return cardGroup;
                     };
 
-                    const makePanel = () => {
-                        const typeId = obj.typeId;
-                        const isDouble = typeId === 'ipsc-double' || typeId === 'ipsc-double-hostage';
-                        const isHostage = typeId === 'ipsc-hostage' || typeId === 'ipsc-double-hostage';
-                        const isNoShoot = typeId === 'ipsc-noshoot';
-                        const isHardCover = typeId === 'ipsc-hardcover';
-                        const cardTex = isNoShoot ? null : createIpscCardTexture(isHardCover);
+                    const isNoShoot = obj.typeId === 'ipsc-noshoot';
+                    const isHardCover = obj.typeId === 'ipsc-hardcover';
+                    const isHostage = obj.typeId === 'ipsc-hostage';
+                    const isDouble = obj.typeId === 'ipsc-double';
+                    const isDoubleHostage = obj.typeId === 'ipsc-double-hostage';
+                    const cardTex = createIpscCardTexture(isHardCover);
 
-                        const container = new THREE.Group();
-                        container.position.set(0, yCenter, 0);
-
-                        if (isDouble) {
-                            const singleW = w3d * 0.54;
-                            const leftCard = buildCutoutCard(singleW, h3d * 0.94, 0xc5a476, cardTex);
-                            leftCard.position.set(-w3d * 0.24, 0.04, -0.02);
-                            leftCard.rotation.z = 0.04;
-
-                            const rightCard = buildCutoutCard(singleW, h3d * 0.94, 0xc5a476, cardTex);
-                            rightCard.position.set(w3d * 0.24, -0.04, 0.03);
-                            rightCard.rotation.z = -0.04;
-
-                            container.add(leftCard, rightCard);
-                        } else {
-                            const cardTint = isNoShoot ? 0xf8fafc : 0xc5a476;
-                            const mainCard = buildCutoutCard(w3d, h3d, cardTint, cardTex, isNoShoot);
-                            container.add(mainCard);
-                        }
+                    const addCardAt = (cx, cy, cz, cw, ch, rotY = 0) => {
+                        const baseCard = buildCutoutCard(cw, ch, isNoShoot ? 0xf8fafc : 0xc5a476, isNoShoot ? null : cardTex, isNoShoot);
+                        baseCard.position.set(cx, cy, cz);
+                        baseCard.rotation.y = rotY;
+                        group.add(baseCard);
 
                         if (isHostage) {
-                            if (isDouble) {
-                                // Carta ostacolo totalmente bianca, verticale e in mezzo alle due carte
-                                const nsCard = buildCutoutCard(w3d * 0.44, h3d * 1.02, 0xffffff, null, false);
-                                nsCard.position.set(0, 0.04, 0.16);
-                                nsCard.rotation.z = 0;
-                                container.add(nsCard);
-                            } else {
-                                // Carta ostaggio totalmente bianca e davanti alla carta singola
-                                const nsCard = buildCutoutCard(w3d * 0.72, h3d * 0.76, 0xffffff, null, false);
-                                nsCard.position.set(-w3d * 0.18, h3d * 0.12, 0.16);
-                                nsCard.rotation.z = 0.04;
-                                container.add(nsCard);
-                            }
+                            const nsCard = buildCutoutCard(cw * 0.68, ch * 0.68, 0xf8fafc, null, true);
+                            nsCard.position.set(cx - cw * 0.24, cy + ch * 0.2, cz + 0.09);
+                            nsCard.rotation.y = 0.14;
+                            group.add(nsCard);
                         }
 
-                        group.add(container);
+                        if (svgMarkup && obj.customSrc) {
+                            loadSvgTexture(svgMarkup, tex => {
+                                if (!tex) return;
+                                const plane = new THREE.Mesh(
+                                    new THREE.PlaneGeometry(cw * 0.94, ch * 0.94),
+                                    new THREE.MeshBasicMaterial({ map: tex, transparent: true })
+                                );
+                                plane.position.set(cx, cy, cz + 0.04);
+                                plane.rotation.y = rotY;
+                                group.add(plane);
+                            });
+                        }
                     };
 
-                    if (obj.customSrc) {
-                        new THREE.TextureLoader().load(obj.customSrc, tex => {
-                            tex.needsUpdate = true;
-                            const container = new THREE.Group();
-                            container.position.set(0, yCenter, 0);
-                            const mainCard = buildCutoutCard(w3d, h3d, 0xc5a476, tex, false);
-                            container.add(mainCard);
-                            group.add(container);
-                        }, undefined, makePanel);
+                    if (isDouble || isDoubleHostage) {
+                        const singleW = w3d * 0.47;
+                        addCardAt(-singleW * 0.56, yCenter, -0.06, singleW, h3d, 0.06);
+                        addCardAt(singleW * 0.56, yCenter - 0.04, 0.08, singleW, h3d, -0.06);
+                        if (isDoubleHostage) {
+                            const nsCard = buildCutoutCard(singleW * 0.68, h3d * 0.68, 0xf8fafc, null, true);
+                            nsCard.position.set(0, yCenter + h3d * 0.22, 0.16);
+                            group.add(nsCard);
+                        }
                     } else {
-                        makePanel();
+                        addCardAt(0, yCenter, 0, w3d, h3d, 0);
                     }
+                };
+
+                // Sintesi vocale "standby" con voce maschile decisa e fallback audio grave se assente
+                const playMaleStandbyToneFallback = () => {
+                    try {
+                        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                        if (!AudioCtx) return;
+                        if (!simAudioCtx) simAudioCtx = new AudioCtx();
+                        if (simAudioCtx.state === 'suspended') simAudioCtx.resume();
+                        const now = simAudioCtx.currentTime;
+                        const osc = simAudioCtx.createOscillator();
+                        const gain = simAudioCtx.createGain();
+                        osc.type = 'sawtooth';
+                        osc.frequency.setValueAtTime(128, now);
+                        osc.frequency.exponentialRampToValueAtTime(98, now + 0.38);
+                        gain.gain.setValueAtTime(0.001, now);
+                        gain.gain.exponentialRampToValueAtTime(0.14, now + 0.04);
+                        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.42);
+                        osc.connect(gain);
+                        gain.connect(simAudioCtx.destination);
+                        osc.start(now);
+                        osc.stop(now + 0.45);
+                    } catch (err) {
+                        console.warn('Fallback audio non disponibile:', err);
+                    }
+                };
+
+                const pickMaleVoice = () => {
+                    if (!('speechSynthesis' in window) || !window.speechSynthesis.getVoices) return null;
+                    const voices = window.speechSynthesis.getVoices() || [];
+                    if (!voices.length) return null;
+
+                    const maleKeywords = [
+                        'male', 'man', 'luca', 'cosimo', 'giorgio', 'matteo', 'marco',
+                        'diego', 'jorge', 'david', 'mark', 'daniel', 'thomas', 'arthur',
+                        'george', 'alex', 'fred', 'ryan', 'paul', 'carlos', 'antonio', 'riccardo'
+                    ];
+                    const femaleKeywords = [
+                        'female', 'woman', 'alice', 'elsa', 'federica', 'chiara', 'samantha',
+                        'victoria', 'zira', 'hazel', 'susan', 'karen', 'moira', 'fiona',
+                        'google italiano', 'microsoft elsa', 'giulia', 'sofia', 'elena'
+                    ];
+
+                    const scored = voices
+                        .map(v => {
+                            const name = (v.name || '').toLowerCase();
+                            const lang = (v.lang || '').toLowerCase();
+                            const isFemale = femaleKeywords.some(k => name.includes(k));
+                            const isMale = maleKeywords.some(k => name.includes(k));
+                            if (isFemale && !isMale) return { v, score: -999 };
+                            let score = 0;
+                            if (isMale) score += 120;
+                            if (lang.startsWith('it')) score += 45;
+                            else if (lang.startsWith('en')) score += 20;
+                            if (v.localService) score += 12;
+                            return { v, score };
+                        })
+                        .filter(item => item.score > 0)
+                        .sort((a, b) => b.score - a.score);
+
+                    return scored.length ? scored[0].v : null;
                 };
 
                 let paperIdx = 0;
@@ -1840,31 +2211,42 @@
                             // Architrave superiore sopra la finestra
                             const lintel = new THREE.Mesh(new THREE.BoxGeometry(winW, lintelH, 0.12), woodMat);
                             lintel.position.set(len3 / 2, lintelY, 0);
-                            lintel.castShadow = true;
-                            addOutline(lintel);
-                            group.add(lintel);
-
-                            // Cornice perimetrale finestra
-                            const sillTrim = new THREE.Mesh(new THREE.BoxGeometry(winW + 0.08, 0.08, thick), frameMat);
-                            sillTrim.position.set(len3 / 2, sillH + 0.04, 0);
-                            group.add(sillTrim);
-
-                            const topRail = new THREE.Mesh(new THREE.BoxGeometry(len3 + 0.06, 0.11, thick), frameMat);
-                            topRail.position.set(len3 / 2, h3, 0);
-                            topRail.castShadow = true;
-                            group.add(topRail);
-
-                            [0, len3].forEach(px => {
-                                const post = new THREE.Mesh(new THREE.BoxGeometry(0.14, h3 + 0.08, 0.18), frameMat);
-                                post.position.set(px, (h3 + 0.08) / 2, 0);
-                                post.castShadow = true;
-                                group.add(post);
-
-                                const foot = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.1, 0.96), postBlackMat);
-                                foot.position.set(px, 0.05, 0);
-                                foot.castShadow = true;
-                                group.add(foot);
+                        } else if (isRuler) {
+                            // Freccia 3D direzionale sul pavimento per indicare il movimento
+                            const arrowMat = new THREE.MeshStandardMaterial({
+                                color: '#f59e0b',
+                                emissive: '#78350f',
+                                emissiveIntensity: 0.35,
+                                roughness: 0.45
                             });
+                            const headLen = Math.min(0.95, len3 * 0.28);
+                            const shaftLen = Math.max(0.2, len3 - headLen);
+
+                            const shaft = new THREE.Mesh(
+                                new THREE.BoxGeometry(shaftLen, 0.08, 0.16),
+                                arrowMat
+                            );
+                            shaft.position.set(shaftLen / 2, 0.06, 0);
+                            shaft.castShadow = true;
+                            group.add(shaft);
+
+                            const cone = new THREE.Mesh(
+                                new THREE.ConeGeometry(0.28, headLen, 16),
+                                arrowMat
+                            );
+                            cone.rotation.z = -Math.PI / 2;
+                            cone.position.set(shaftLen + headLen / 2, 0.08, 0);
+                            cone.castShadow = true;
+                            group.add(cone);
+
+                            const meters = pxToMeters(obj.length || obj.w || 120).toFixed(2);
+                            const sprite = new THREE.Sprite(new THREE.SpriteMaterial({
+                                map: createLabelTexture(`${meters} m`, 'rgba(120,53,15,0.92)', '#fde68a'),
+                                transparent: true
+                            }));
+                            sprite.position.set(len3 / 2, 0.9, 0);
+                            sprite.scale.set(2.4, 0.95, 1);
+                            group.add(sprite);
                         } else {
                             const wall = new THREE.Mesh(
                                 new THREE.BoxGeometry(len3, h3, thick),
@@ -1885,27 +2267,77 @@
                             }
                         }
 
-                        if (isRuler) {
-                            const meters = pxToMeters(obj.length || obj.w || 120).toFixed(2);
-                            const sprite = new THREE.Sprite(new THREE.SpriteMaterial({
-                                map: createLabelTexture(`${meters} m`, 'rgba(120,53,15,0.92)', '#fde68a'),
-                                transparent: true
-                            }));
-                            sprite.position.set(len3 / 2, 0.9, 0);
-                            sprite.scale.set(2.4, 0.95, 1);
-                            group.add(sprite);
-                        }
-
                         group.rotation.y = -(obj.angle || 0);
                     } else if (obj.typeId === 'start-box') {
                         const w3 = Math.max(1.8, (obj.w / STAGE_W) * 40);
                         const d3 = Math.max(1.8, (obj.h / STAGE_H) * 26);
                         const border = new THREE.LineSegments(
                             new THREE.EdgesGeometry(new THREE.BoxGeometry(w3, 0.05, d3)),
-                            new THREE.LineBasicMaterial({ color: 0x4ade80 })
+                            new THREE.LineBasicMaterial({ color: 0xffffff })
                         );
                         border.position.y = 0.04;
                         group.add(border);
+
+                        // Impronte di partenza sul pavimento 3D (box e scarpe bianchi)
+                        const fpCanvas = document.createElement('canvas');
+                        fpCanvas.width = 256;
+                        fpCanvas.height = 256;
+                        const fpCtx = fpCanvas.getContext('2d');
+                        fpCtx.clearRect(0, 0, 256, 256);
+                        fpCtx.fillStyle = 'rgba(255, 255, 255, 0.16)';
+                        fpCtx.fillRect(0, 0, 256, 256);
+
+                        fpCtx.fillStyle = '#ffffff';
+                        const drawShoeprint = (cx, cy, rot, mirror) => {
+                            fpCtx.save();
+                            fpCtx.translate(cx, cy);
+                            fpCtx.rotate(rot);
+                            fpCtx.scale(mirror, 1);
+
+                            // Suola anteriore della scarpa
+                            fpCtx.beginPath();
+                            fpCtx.moveTo(-24, -18);
+                            fpCtx.bezierCurveTo(-24, -64, -9, -78, 5, -78);
+                            fpCtx.bezierCurveTo(21, -78, 28, -56, 25, -18);
+                            fpCtx.bezierCurveTo(23, 2, 13, 12, 0, 12);
+                            fpCtx.bezierCurveTo(-14, 12, -22, 2, -24, -18);
+                            fpCtx.closePath();
+                            fpCtx.fill();
+
+                            // Tacco della scarpa
+                            fpCtx.beginPath();
+                            fpCtx.moveTo(-18, 24);
+                            fpCtx.lineTo(18, 24);
+                            fpCtx.bezierCurveTo(20, 42, 13, 58, 0, 58);
+                            fpCtx.bezierCurveTo(-13, 58, -20, 42, -18, 24);
+                            fpCtx.closePath();
+                            fpCtx.fill();
+
+                            // Intagli antiscivolo (carrarmato) sulla suola
+                            fpCtx.strokeStyle = 'rgba(15, 23, 42, 0.72)';
+                            fpCtx.lineWidth = 4;
+                            fpCtx.lineCap = 'round';
+                            [-50, -34, -18].forEach(ly => {
+                                fpCtx.beginPath();
+                                fpCtx.moveTo(-16, ly);
+                                fpCtx.lineTo(16, ly);
+                                fpCtx.stroke();
+                            });
+                            fpCtx.restore();
+                        };
+                        drawShoeprint(86, 136, -0.17, 1);
+                        drawShoeprint(170, 118, 0.17, -1);
+
+                        const fpTex = new THREE.CanvasTexture(fpCanvas);
+                        fpTex.needsUpdate = true;
+                        const fpPlane = new THREE.Mesh(
+                            new THREE.PlaneGeometry(w3 * 0.96, d3 * 0.96),
+                            new THREE.MeshBasicMaterial({ map: fpTex, transparent: true, depthWrite: false })
+                        );
+                        fpPlane.rotation.x = -Math.PI / 2;
+                        fpPlane.position.y = 0.03;
+                        group.add(fpPlane);
+
                         group.rotation.y = -((obj.angle || 0) * Math.PI) / 180;
                     } else if (obj.typeId === 'barrel-blue') {
                         const barrelMat = new THREE.MeshStandardMaterial({ color: '#0284c7', roughness: 0.48, metalness: 0.18 });
@@ -2113,6 +2545,7 @@
                 let dragging = false;
                 let prevX = 0, prevY = 0;
                 let rotY = 0, rotX = 0.62, dist = 34;
+                const orbitTarget = new THREE.Vector3(0, 1.1, -1.2);
 
                 // Stato navigazione POV (Prima Persona)
                 let povMode = false;
@@ -2120,7 +2553,7 @@
                 let povPitch = 0;
                 const minEyeHeight = 0.6;
                 const maxEyeHeight = 6.5;
-                let eyeHeight = 1.65;
+                let eyeHeight = Math.max(minEyeHeight, Math.min(maxEyeHeight, Number(state.povEyeHeight) || 1.65));
                 const povPos = new THREE.Vector3(0, eyeHeight, 10);
                 const keysPressed = new Set();
 
@@ -2154,10 +2587,325 @@
                 const povHeightLabel = heightControl.querySelector('#pov-height-label');
 
                 const btnTogglePov = document.getElementById('btn-toggle-pov');
+                const btnSimulatePath = document.getElementById('btn-simulate-path');
                 const hint3d = document.getElementById('hint-3d');
+                const simTimerHud = document.getElementById('sim-timer-hud');
+                const simTimerValue = document.getElementById('sim-timer-value');
+                const simReadyBanner = document.getElementById('sim-ready-banner');
+                const simReadyText = document.getElementById('sim-ready-text');
+
+                const setReadyBanner = (text, visible = true) => {
+                    if (!simReadyBanner || !simReadyText) return;
+                    if (text) simReadyText.textContent = text;
+                    simReadyBanner.classList.toggle('hidden', !visible);
+                };
+
+                const setSimTimerVisible = (visible) => {
+                    if (!simTimerHud) return;
+                    simTimerHud.classList.toggle('hidden', !visible);
+                };
+
+                const setSimTimerSeconds = (sec) => {
+                    if (!simTimerValue) return;
+                    const safeSec = Math.max(0, Number(sec) || 0);
+                    simTimerValue.textContent = `${safeSec.toFixed(2)} s`;
+                };
+
+                // Marcatore 3D (visibile in modalità Orbita durante la simulazione del percorso)
+                const simMarker = new THREE.Group();
+                const simBody = new THREE.Mesh(
+                    new THREE.CylinderGeometry(0.28, 0.32, 1.35, 16),
+                    new THREE.MeshStandardMaterial({ color: '#10b981', emissive: '#065f46', emissiveIntensity: 0.45, roughness: 0.35 })
+                );
+                simBody.position.y = 0.68;
+                const simHead = new THREE.Mesh(
+                    new THREE.SphereGeometry(0.22, 16, 16),
+                    new THREE.MeshStandardMaterial({ color: '#a7f3d0', roughness: 0.3 })
+                );
+                simHead.position.y = 1.52;
+                // Piccola linea di mira per indicare la direzione del tiratore nello spostamento
+                const aimLineMat = new THREE.MeshBasicMaterial({ color: '#f8fafc', transparent: true, opacity: 0.9 });
+                const aimLine = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.04, 1.65), aimLineMat);
+                aimLine.position.set(0, 1.25, -0.95);
+                const aimTip = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.24, 12), new THREE.MeshBasicMaterial({ color: '#38bdf8' }));
+                aimTip.rotation.x = -Math.PI / 2;
+                aimTip.position.set(0, 1.25, -1.85);
+                simMarker.add(simBody, simHead, aimLine, aimTip);
+                simMarker.visible = false;
+                scene.add(simMarker);
+
+                // Estrae i segmenti delle frecce/righelli in coordinate 3D
+                const buildPathSegments = () => {
+                    const arrows = state.objects.filter(o => o.isRuler || o.typeId === 'ruler-line');
+                    const segs = [];
+                    let totalLen = 0;
+                    arrows.forEach(o => {
+                        const lenPx = o.length || o.w || 120;
+                        const ang = o.angle || 0;
+                        const x1 = ((o.x - STAGE_W / 2) / STAGE_W) * 40;
+                        const z1 = ((o.y - STAGE_H / 2) / STAGE_H) * 26;
+                        const ex = o.x + Math.cos(ang) * lenPx;
+                        const ey = o.y + Math.sin(ang) * lenPx;
+                        const x2 = ((ex - STAGE_W / 2) / STAGE_W) * 40;
+                        const z2 = ((ey - STAGE_H / 2) / STAGE_H) * 26;
+                        const len3 = Math.hypot(x2 - x1, z2 - z1);
+                        const moveSec = Math.max(0.1, Number(o.moveTime) || 1.5);
+                        const pauseSec = Math.max(0, Number(o.pauseTime) || 0);
+                        const aimAngleDeg = Number(o.aimAngle) || 0;
+                        segs.push({ x1, z1, x2, z2, len3, moveSec, pauseSec, aimAngleDeg });
+                        totalLen += len3;
+                    });
+                    return { segs, totalLen };
+                };
+
+                let simData = { segs: [], totalLen: 0 };
+                let simTimeline = [];
+                let simTotalWeight = 0;
+                let simDurationMs = 1000;
+                let simStartTime = 0;
+                let isSimulating = false;
+                let lastSimMoveIdx = -1;
+                let simCountdownTimer = null;
+                let simVoicePauseTimer = null;
+                let simAudioCtx = null;
+
+                // Differenza angolare normalizzata in [-PI, PI] per interpolazioni fluide
+                const normalizeAngleDiff = (current, target) => {
+                    let diff = (target - current) % (Math.PI * 2);
+                    if (diff > Math.PI) diff -= Math.PI * 2;
+                    if (diff < -Math.PI) diff += Math.PI * 2;
+                    return diff;
+                };
+
+                // Beep di partenza del timer IPSC tramite Web Audio API
+                const playStartBeep = () => {
+                    try {
+                        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                        if (!AudioCtx) return;
+                        if (!simAudioCtx) simAudioCtx = new AudioCtx();
+                        if (simAudioCtx.state === 'suspended') {
+                            simAudioCtx.resume();
+                        }
+                        const now = simAudioCtx.currentTime;
+                        const osc = simAudioCtx.createOscillator();
+                        const gain = simAudioCtx.createGain();
+                        osc.type = 'sine';
+                        osc.frequency.setValueAtTime(1450, now);
+                        gain.gain.setValueAtTime(0.001, now);
+                        gain.gain.exponentialRampToValueAtTime(0.22, now + 0.015);
+                        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+                        osc.connect(gain);
+                        gain.connect(simAudioCtx.destination);
+                        osc.start(now);
+                        osc.stop(now + 0.3);
+                    } catch (err) {
+                        console.warn('Beep di partenza non disponibile:', err);
+                    }
+                };
+
+                // Beep breve per segnalare l'inizio di un nuovo spostamento
+                const playMoveBeep = () => {
+                    try {
+                        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                        if (!AudioCtx) return;
+                        if (!simAudioCtx) simAudioCtx = new AudioCtx();
+                        if (simAudioCtx.state === 'suspended') {
+                            simAudioCtx.resume();
+                        }
+                        const now = simAudioCtx.currentTime;
+                        const osc = simAudioCtx.createOscillator();
+                        const gain = simAudioCtx.createGain();
+                        osc.type = 'triangle';
+                        osc.frequency.setValueAtTime(980, now);
+                        gain.gain.setValueAtTime(0.001, now);
+                        gain.gain.exponentialRampToValueAtTime(0.14, now + 0.01);
+                        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+                        osc.connect(gain);
+                        gain.connect(simAudioCtx.destination);
+                        osc.start(now);
+                        osc.stop(now + 0.14);
+                    } catch (err) {
+                        console.warn('Beep spostamento non disponibile:', err);
+                    }
+                };
+
+                const speakStandby = () => {
+                    try {
+                        if ('speechSynthesis' in window) {
+                            window.speechSynthesis.cancel();
+                            const maleVoice = pickMaleVoice();
+
+                            const buildUtterance = (text, voice) => {
+                                const utter = new SpeechSynthesisUtterance(text);
+                                if (voice) {
+                                    utter.voice = voice;
+                                    utter.lang = voice.lang || 'en-US';
+                                } else {
+                                    utter.lang = 'en-US';
+                                }
+                                utter.pitch = 0.65;
+                                utter.rate = 0.94;
+                                utter.volume = 1.0;
+                                return utter;
+                            };
+
+                            const speakSequence = (voice) => {
+                                const readyUtter = buildUtterance('are you ready', voice);
+                                const standbyUtter = buildUtterance('stand by', voice);
+                                let standbyTriggered = false;
+
+                                const triggerStandby = () => {
+                                    if (standbyTriggered) return;
+                                    standbyTriggered = true;
+                                    if (simVoicePauseTimer) {
+                                        clearTimeout(simVoicePauseTimer);
+                                        simVoicePauseTimer = null;
+                                    }
+                                    simVoicePauseTimer = setTimeout(() => {
+                                        simVoicePauseTimer = null;
+                                        window.speechSynthesis.speak(standbyUtter);
+                                    }, 550);
+                                };
+
+                                readyUtter.onend = triggerStandby;
+                                window.speechSynthesis.speak(readyUtter);
+                                // Fallback nel caso il browser non emetta onend in modo affidabile
+                                simVoicePauseTimer = setTimeout(triggerStandby, 1500);
+                            };
+
+                            if (maleVoice) {
+                                speakSequence(maleVoice);
+                                return;
+                            }
+
+                            if (window.speechSynthesis.onvoiceschanged !== undefined) {
+                                const prevHandler = window.speechSynthesis.onvoiceschanged;
+                                window.speechSynthesis.onvoiceschanged = () => {
+                                    if (typeof prevHandler === 'function') prevHandler();
+                                    const retryVoice = pickMaleVoice();
+                                    if (retryVoice) {
+                                        window.speechSynthesis.cancel();
+                                        speakSequence(retryVoice);
+                                    }
+                                };
+                            }
+                        }
+                    } catch (err) {
+                        console.warn('Sintesi vocale non disponibile:', err);
+                        playMaleStandbyToneFallback();
+                    }
+                };
+
+                const showReadyPromptOnScreen = () => {
+                    if (simVoicePauseTimer) {
+                        clearTimeout(simVoicePauseTimer);
+                        simVoicePauseTimer = null;
+                    }
+                    setReadyBanner('ARE YOU READY', true);
+                    simVoicePauseTimer = setTimeout(() => {
+                        simVoicePauseTimer = null;
+                        setReadyBanner('STAND BY', true);
+                    }, 750);
+                };
+
+                // Costruisce una timeline basata sui tempi reali di spostamento e pausa impostati su ogni freccia
+                const buildSimTimeline = (segs) => {
+                    const timeline = [];
+                    let acc = 0;
+                    segs.forEach((seg, idx) => {
+                        const moveW = seg.moveSec;
+                        const baseMoveYaw = Math.atan2(-(seg.x2 - seg.x1), -(seg.z2 - seg.z1));
+                        const aimOffsetRad = -(seg.aimAngleDeg || 0) * Math.PI / 180;
+                        const aimYaw = baseMoveYaw + aimOffsetRad;
+                        timeline.push({
+                            type: 'move',
+                            moveIdx: idx,
+                            seg,
+                            yaw: baseMoveYaw,
+                            start: acc,
+                            end: acc + moveW
+                        });
+                        acc += moveW;
+
+                        // Al termine del segmento, pausa (se > 0) ruotando verso la direzione della linea di mira
+                        if (seg.pauseSec > 0 && idx < segs.length) {
+                            timeline.push({
+                                type: 'pause',
+                                x: seg.x2,
+                                z: seg.z2,
+                                yaw: aimYaw,
+                                start: acc,
+                                end: acc + seg.pauseSec
+                            });
+                            acc += seg.pauseSec;
+                        }
+                    });
+                    return { timeline, totalWeight: acc };
+                };
+
+                const stopSimulation = (options = {}) => {
+                    const keepTimer = !!options.keepTimer;
+                    if (simCountdownTimer) {
+                        clearTimeout(simCountdownTimer);
+                        simCountdownTimer = null;
+                    }
+                    if (simVoicePauseTimer) {
+                        clearTimeout(simVoicePauseTimer);
+                        simVoicePauseTimer = null;
+                    }
+                    isSimulating = false;
+                    lastSimMoveIdx = -1;
+                    simMarker.visible = false;
+                    setReadyBanner('', false);
+                    if (!keepTimer) {
+                        setSimTimerVisible(false);
+                        setSimTimerSeconds(0);
+                    }
+                    if (btnSimulatePath) {
+                        btnSimulatePath.textContent = 'Simula Percorso';
+                        btnSimulatePath.classList.remove('bg-rose-600', 'hover:bg-rose-500');
+                        btnSimulatePath.classList.add('bg-sky-600', 'hover:bg-sky-500');
+                    }
+                };
+
+                const onSimulateClick = () => {
+                    if (isSimulating || simCountdownTimer) {
+                        stopSimulation();
+                        return;
+                    }
+                    simData = buildPathSegments();
+                    if (!simData.segs.length) {
+                        showToast('Aggiungi almeno una Freccia / Percorso nello stage');
+                        return;
+                    }
+                    const built = buildSimTimeline(simData.segs);
+                    simTimeline = built.timeline;
+                    simTotalWeight = built.totalWeight;
+                    simDurationMs = Math.max(100, simTotalWeight * 1000);
+
+                    btnSimulatePath.textContent = 'Stop';
+                    btnSimulatePath.classList.remove('bg-sky-600', 'hover:bg-sky-500');
+                    btnSimulatePath.classList.add('bg-rose-600', 'hover:bg-rose-500');
+
+                    setSimTimerSeconds(0);
+                    setSimTimerVisible(true);
+                    showReadyPromptOnScreen();
+
+                    const delayMs = 2000 + Math.random() * 1000;
+                    simCountdownTimer = setTimeout(() => {
+                        simCountdownTimer = null;
+                        setReadyBanner('', false);
+                        playStartBeep();
+                        simStartTime = performance.now();
+                        lastSimMoveIdx = -1;
+                        isSimulating = true;
+                        simMarker.visible = !povMode;
+                    }, delayMs);
+                };
 
                 const setEyeHeight = (val) => {
                     eyeHeight = Math.max(minEyeHeight, Math.min(maxEyeHeight, val));
+                    state.povEyeHeight = Number(eyeHeight.toFixed(2));
                     povPos.y = eyeHeight;
                     if (povHeightSlider) povHeightSlider.value = String(eyeHeight);
                     if (povHeightLabel) povHeightLabel.textContent = `${eyeHeight.toFixed(2)}m`;
@@ -2171,10 +2919,10 @@
                         const lookZ = povPos.z - Math.cos(povYaw) * Math.cos(povPitch);
                         camera.lookAt(lookX, lookY, lookZ);
                     } else {
-                        camera.position.x = dist * Math.sin(rotY) * Math.cos(rotX);
-                        camera.position.y = dist * Math.sin(rotX);
-                        camera.position.z = dist * Math.cos(rotY) * Math.cos(rotX);
-                        camera.lookAt(0, 1.1, -1.2);
+                        camera.position.x = orbitTarget.x + dist * Math.sin(rotY) * Math.cos(rotX);
+                        camera.position.y = orbitTarget.y + dist * Math.sin(rotX);
+                        camera.position.z = orbitTarget.z + dist * Math.cos(rotY) * Math.cos(rotX);
+                        camera.lookAt(orbitTarget);
                     }
                 };
                 updateCam();
@@ -2235,9 +2983,14 @@
                     updateCam();
                 };
                 const onKeyDown = e => {
-                    if (!povMode) return;
                     const k = e.key.toLowerCase();
-                    if (['w', 'a', 's', 'd', 'q', 'e', 'pageup', 'pagedown', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) {
+                    if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) {
+                        e.preventDefault();
+                        keysPressed.add(k);
+                        return;
+                    }
+                    if (!povMode) return;
+                    if (['w', 'a', 's', 'd', 'q', 'e', 'pageup', 'pagedown'].includes(k)) {
                         keysPressed.add(k);
                     }
                 };
@@ -2247,6 +3000,7 @@
 
                 const domEl = renderer3d.domElement;
                 btnTogglePov.addEventListener('click', onTogglePov);
+                if (btnSimulatePath) btnSimulatePath.addEventListener('click', onSimulateClick);
                 povHeightSlider.addEventListener('input', onHeightSliderInput);
                 domEl.addEventListener('mousedown', onMouseDown);
                 window.addEventListener('mouseup', onMouseUp);
@@ -2264,7 +3018,9 @@
                 heightControl.classList.add('hidden');
 
                 cleanup3dListeners = () => {
+                    stopSimulation();
                     btnTogglePov.removeEventListener('click', onTogglePov);
+                    if (btnSimulatePath) btnSimulatePath.removeEventListener('click', onSimulateClick);
                     povHeightSlider.removeEventListener('input', onHeightSliderInput);
                     domEl.removeEventListener('mousedown', onMouseDown);
                     window.removeEventListener('mouseup', onMouseUp);
@@ -2276,32 +3032,115 @@
 
                 const loop = () => {
                     animId3d = requestAnimationFrame(loop);
-                    const t = performance.now() * 0.0022;
-                    swingingGroups.forEach(item => {
-                        item.pivot.rotation.z = Math.sin(t + item.phase) * item.amp;
-                    });
-                    if (povMode && keysPressed.size > 0) {
-                        const moveSpeed = 0.22;
-                        const vertSpeed = 0.08;
-                        let forward = 0;
-                        let strafe = 0;
-                        let vertical = 0;
-                        if (keysPressed.has('w') || keysPressed.has('arrowup')) forward += moveSpeed;
-                        if (keysPressed.has('s') || keysPressed.has('arrowdown')) forward -= moveSpeed;
-                        if (keysPressed.has('a') || keysPressed.has('arrowleft')) strafe -= moveSpeed;
-                        if (keysPressed.has('d') || keysPressed.has('arrowright')) strafe += moveSpeed;
-                        if (keysPressed.has('e') || keysPressed.has('pageup')) vertical += vertSpeed;
-                        if (keysPressed.has('q') || keysPressed.has('pagedown')) vertical -= vertSpeed;
 
-                        if (forward !== 0 || strafe !== 0 || vertical !== 0) {
-                            povPos.x += (-Math.sin(povYaw) * forward) + (Math.cos(povYaw) * strafe);
-                            povPos.z += (-Math.cos(povYaw) * forward) - (Math.sin(povYaw) * strafe);
-                            povPos.x = Math.max(-21, Math.min(21, povPos.x));
-                            povPos.z = Math.max(-14, Math.min(14, povPos.z));
-                            if (vertical !== 0) {
-                                setEyeHeight(eyeHeight + vertical);
+                    const nowSec = performance.now() * 0.001;
+                    if (swingingGroups.length > 0) {
+                        const swingFactor = isSimulating ? 1.0 : 0.35;
+                        for (let i = 0; i < swingingGroups.length; i++) {
+                            const g = swingingGroups[i];
+                            const freq = isSimulating ? 3.2 : 1.4;
+                            g.pivot.rotation.z = Math.sin(nowSec * freq + g.phase) * g.amp * swingFactor;
+                        }
+                    }
+
+                    if (isSimulating && simTimeline.length > 0 && simTotalWeight > 0) {
+                        const elapsed = performance.now() - simStartTime;
+                        const progress = Math.min(1, elapsed / simDurationMs);
+                        const cursor = progress * simTotalWeight;
+                        setSimTimerSeconds(elapsed / 1000);
+                        let step = simTimeline[simTimeline.length - 1];
+                        for (let i = 0; i < simTimeline.length; i++) {
+                            if (cursor <= simTimeline[i].end) {
+                                step = simTimeline[i];
+                                break;
                             }
+                        }
+
+                        let px = 0;
+                        let pz = 0;
+                        let desiredYaw = 0;
+                        if (step.type === 'move') {
+                            if (step.moveIdx !== lastSimMoveIdx) {
+                                lastSimMoveIdx = step.moveIdx;
+                                if (step.moveIdx > 0) {
+                                    playMoveBeep();
+                                }
+                            }
+                            const span = step.end - step.start;
+                            const localT = span > 0 ? Math.max(0, Math.min(1, (cursor - step.start) / span)) : 1;
+                            px = step.seg.x1 + (step.seg.x2 - step.seg.x1) * localT;
+                            pz = step.seg.z1 + (step.seg.z2 - step.seg.z1) * localT;
+                            desiredYaw = step.yaw;
+                        } else {
+                            px = step.x;
+                            pz = step.z;
+                            desiredYaw = step.yaw;
+                        }
+
+                        if (povMode) {
+                            simMarker.visible = false;
+                            povPos.x = px;
+                            povPos.z = pz;
+                            povYaw += normalizeAngleDiff(povYaw, desiredYaw) * 0.14;
                             updateCam();
+                        } else {
+                            simMarker.visible = true;
+                            simMarker.position.set(px, 0, pz);
+                            simMarker.rotation.y += normalizeAngleDiff(simMarker.rotation.y, desiredYaw) * 0.14;
+                        }
+
+                        if (progress >= 1) {
+                            setSimTimerSeconds(simDurationMs / 1000);
+                            stopSimulation({ keepTimer: true });
+                            showToast('Simulazione completata');
+                        }
+                    }
+                    if (keysPressed.size > 0) {
+                        if (povMode) {
+                            const moveSpeed = 0.22;
+                            const vertSpeed = 0.08;
+                            let forward = 0;
+                            let strafe = 0;
+                            let vertical = 0;
+                            if (keysPressed.has('w') || keysPressed.has('arrowup')) forward += moveSpeed;
+                            if (keysPressed.has('s') || keysPressed.has('arrowdown')) forward -= moveSpeed;
+                            if (keysPressed.has('a') || keysPressed.has('arrowleft')) strafe -= moveSpeed;
+                            if (keysPressed.has('d') || keysPressed.has('arrowright')) strafe += moveSpeed;
+                            if (keysPressed.has('e') || keysPressed.has('pageup')) vertical += vertSpeed;
+                            if (keysPressed.has('q') || keysPressed.has('pagedown')) vertical -= vertSpeed;
+
+                            if (forward !== 0 || strafe !== 0 || vertical !== 0) {
+                                povPos.x += (-Math.sin(povYaw) * forward) + (Math.cos(povYaw) * strafe);
+                                povPos.z += (-Math.cos(povYaw) * forward) - (Math.sin(povYaw) * strafe);
+                                povPos.x = Math.max(-21, Math.min(21, povPos.x));
+                                povPos.z = Math.max(-14, Math.min(14, povPos.z));
+                                if (vertical !== 0) {
+                                    setEyeHeight(eyeHeight + vertical);
+                                }
+                                updateCam();
+                            }
+                        } else {
+                            // Orbita 3D: spostamento laterale e avanti/indietro del punto mirato con le frecce
+                            const panSpeed = 0.28;
+                            let forward = 0;
+                            let strafe = 0;
+                            if (keysPressed.has('arrowup')) forward += panSpeed;
+                            if (keysPressed.has('arrowdown')) forward -= panSpeed;
+                            if (keysPressed.has('arrowleft')) strafe -= panSpeed;
+                            if (keysPressed.has('arrowright')) strafe += panSpeed;
+
+                            if (forward !== 0 || strafe !== 0) {
+                                const fwdX = -Math.sin(rotY);
+                                const fwdZ = -Math.cos(rotY);
+                                const rightX = Math.cos(rotY);
+                                const rightZ = -Math.sin(rotY);
+
+                                orbitTarget.x += fwdX * forward + rightX * strafe;
+                                orbitTarget.z += fwdZ * forward + rightZ * strafe;
+                                orbitTarget.x = Math.max(-20, Math.min(20, orbitTarget.x));
+                                orbitTarget.z = Math.max(-14, Math.min(14, orbitTarget.z));
+                                updateCam();
+                            }
                         }
                     }
                     renderer3d.render(scene, camera);
